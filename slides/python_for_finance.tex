@@ -1,0 +1,337 @@
+\documentclass{beamer}
+\hypersetup{pdfpagemode=FullScreen}
+\usepackage[T1]{fontenc}
+\usepackage{textcomp}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usetikzlibrary{positioning, arrows.meta}
+
+\definecolor{beaver}{RGB}{160,82,45}
+\usetheme{Madrid}
+\usecolortheme{beaver}
+\setbeamercolor{item projected}{bg=darkred, fg=white}
+\setbeamercolor{section number projected}{bg=darkred, fg=white}
+\setbeamercovered{again covered={\opaqueness<1->{35}}}
+
+\graphicspath{{assets/}{../../Loan Approval/loan_approval/images/}}
+
+\AtBeginSection[]
+{
+  \ifnum\value{section}>1
+  \begin{frame}{Progress}
+    \tableofcontents[currentsection, sectionstyle=show/shaded]
+  \end{frame}
+  \fi
+}
+
+\title{Python for Finance}
+\author{Himanshu Jhamb}
+\institute{LBSIM}
+\date{5 December 2026}
+
+\begin{document}
+
+%==================================================================
+\begin{frame}
+  \titlepage
+\end{frame}
+
+%==================================================================
+\begin{frame}{Why Should You Listen to Me?}
+  \begin{center}
+  \begin{tikzpicture}[scale=0.92, transform shape,
+      past/.style={circle, fill=white, minimum size=12pt, draw=black, line width=1pt},
+      now/.style={circle, fill=white, minimum size=14pt, draw=red!70!black, line width=2pt}
+  ]
+    \draw[line width=8pt, gray!55] (0,0) -- (11,0);
+    \foreach \x in {0.6,1.2,...,10.6} {
+      \draw[line width=1.2pt, white] (\x,0) -- ++(0.28,0);
+    }
+
+    \node[past] (m1) at (0.8,0) {};
+    \node[past] (m2) at (3.6,0) {};
+    \node[past] (m3) at (6.8,0) {};
+    \node[now]  (m4) at (9.8,0) {};
+
+    \node[above=0.25cm] at (m1) {\includegraphics[height=1.9cm]{sbsc_gemini.png}};
+    \node[above=0.45cm] at (m2) {\includegraphics[height=1.5cm, trim=20 20 20 20, clip]{iit_guwahati_logo.png}};
+    \node[above=0.9cm] at (m3) {\includegraphics[width=2.0cm]{past_companies.png}};
+    \node[above=1.0cm] at (m4) {\includegraphics[width=1.0cm]{olx.png}};
+
+    \node[below=0.35cm, align=center, font=\tiny] at (m1) {\textbf{2013--2016}\\B.Sc.\ Maths (H)};
+    \node[below=0.35cm, align=center, font=\tiny] at (m2) {\textbf{2016--2018}\\M.Sc.\ Maths \& Computing\\IIT Guwahati};
+    \node[below=0.35cm, align=center, font=\tiny] at (m3) {\textbf{2018--2024}\\Data Scientist};
+    \node[below=0.35cm, align=center, font=\tiny\bfseries\color{red!70!black}] at (m4)
+      {2024--Present\\Lead Data Scientist};
+  \end{tikzpicture}
+  \end{center}
+\end{frame}
+
+%==================================================================
+\begin{frame}{What we will cover}
+  \begin{enumerate}[<+>]
+    \setlength{\itemsep}{1.1em}
+    \item \textbf{Python Basics \& Financial Analysis}\\
+      {\small\color{black!70}Variables, functions, data structures, loops, pandas, and financial ratios}
+    \item \textbf{DCF Valuation Engine}\\
+      {\small\color{black!70}Free cash flow, discounting, terminal value, and scenario comparisons}
+    \item \textbf{Credit Risk Modelling}\\
+      {\small\color{black!70}Default patterns, logistic regression, ROC-AUC, and confusion matrix}
+    \item \textbf{AI-Powered Financial Reporting}\\
+      {\small\color{black!70}LLM-generated financial summaries}
+  \end{enumerate}
+\end{frame}
+
+%==================================================================
+\section{Python Basics \& Financial Analysis}
+
+\begin{frame}{What data teams use}
+  \begin{center}
+  \begin{tikzpicture}[x=0.078cm, y=1cm]
+    \fill[darkred] (0,2) rectangle (84,2.55);
+    \fill[gray!55] (0,1) rectangle (41,1.55);
+    \fill[gray!55] (0,0) rectangle (21,0.55);
+    \node[anchor=east] at (-1.2,2.27) {Python};
+    \node[anchor=east] at (-1.2,1.27) {SQL};
+    \node[anchor=east] at (-1.2,0.27) {R};
+    \node[anchor=west, darkred] at (85.2,2.27) {84\%};
+    \node[anchor=west] at (42.2,1.27) {41\%};
+    \node[anchor=west] at (22.2,0.27) {21\%};
+  \end{tikzpicture}
+
+  \vspace{0.55cm}
+  {\scriptsize\color{black!70}Source: \href{https://www.kaggle.com/competitions/kaggle-survey-2022}{\textcolor{darkred}{\underline{Kaggle State of Data Science \& ML Survey (2022)}}} (23,997 respondents)}
+  \end{center}
+\end{frame}
+
+%==================================================================
+\begin{frame}{Five years of TCS}
+  \begin{center}
+  {\small Rs crore \quad | \quad Profit margin = Net profit / Revenue}
+  \vspace{0.35cm}
+
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{lrrr}
+    \toprule
+    Year & Revenue & Net profit & Profit margin \\
+    \midrule
+    FY2021 & Rs 1,64,177 & Rs 32,562 & 0.198 \\
+    FY2022 & Rs 1,91,754 & Rs 38,449 & 0.201 \\
+    FY2023 & Rs 2,25,458 & Rs 42,303 & 0.188 \\
+    FY2024 & Rs 2,40,893 & Rs 46,099 & 0.191 \\
+    FY2025 & Rs 2,55,324 & Rs 48,797 & 0.191 \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+\end{frame}
+
+%==================================================================
+\begin{frame}{TCS statements file}
+  \begin{center}
+  {\small Rs crore}
+  \vspace{0.35cm}
+
+  \renewcommand{\arraystretch}{1.2}
+  \small
+  \begin{tabular}{lrrrr}
+    \toprule
+    Year & Revenue & Net profit & Current assets & Current liabilities \\
+    \midrule
+    FY2021 & Rs 1,64,177 & Rs 32,562 & Rs 99,280 & Rs 34,155 \\
+    FY2022 & Rs 1,91,754 & Rs 38,449 & Rs 1,08,310 & Rs 42,351 \\
+    FY2023 & Rs 2,25,458 & Rs 42,303 & Rs 1,10,270 & Rs 43,558 \\
+    FY2024 & Rs 2,40,893 & Rs 46,099 & Rs 1,12,984 & Rs 46,104 \\
+    FY2025 & Rs 2,55,324 & Rs 48,797 & Rs 1,23,011 & Rs 53,001 \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+\end{frame}
+
+%==================================================================
+\begin{frame}{TCS profit margin}
+  \begin{center}
+  \includegraphics[width=0.82\textwidth]{tcs_net_margin.png}
+
+  \vspace{0.2cm}
+  {\small Each point is net profit per rupee of revenue in that fiscal year.}
+  \end{center}
+\end{frame}
+
+%==================================================================
+\section{DCF Valuation Engine}
+
+\begin{frame}{TCS cash flow inputs}
+  \begin{center}
+  {\small Rs crore}
+  \vspace{0.35cm}
+
+  \renewcommand{\arraystretch}{1.2}
+  \small
+  \begin{tabular}{lrrrr}
+    \toprule
+    Year & Operating profit & Tax & Depreciation & Capex \\
+    \midrule
+    FY2021 & Rs 41,263 & Rs 11,198 & Rs 4,065 & Rs 2,719 \\
+    FY2022 & Rs 48,453 & Rs 13,238 & Rs 4,604 & Rs 2,483 \\
+    FY2023 & Rs 54,237 & Rs 14,604 & Rs 5,022 & Rs 2,532 \\
+    FY2024 & Rs 59,311 & Rs 15,898 & Rs 4,985 & Rs 2,202 \\
+    FY2025 & Rs 62,165 & Rs 16,534 & Rs 5,242 & Rs 2,917 \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+\end{frame}
+
+%==================================================================
+\begin{frame}{TCS DCF scenarios}
+  \begin{center}
+  \includegraphics[width=0.82\textwidth]{tcs_dcf_scenarios.png}
+
+  \vspace{0.2cm}
+  {\small Each bar is TCS's discounted enterprise value in Rs crore.}
+  \end{center}
+\end{frame}
+
+%==================================================================
+\section{Credit Risk Modelling}
+
+\begin{frame}{Credit default dataset}
+  \begin{center}
+  {\small 30,000 accounts \quad | \quad Amounts in NT\$}
+  \vspace{0.35cm}
+
+  \renewcommand{\arraystretch}{1.2}
+  \small
+  \begin{tabular}{rrrrr}
+    \toprule
+    Credit limit & Age & Repayment status & Bill amount & Default \\
+    \midrule
+    NT\$ 20,000 & 24 & 2 & NT\$ 3,913 & 1 \\
+    NT\$ 120,000 & 26 & $-1$ & NT\$ 2,682 & 1 \\
+    NT\$ 90,000 & 34 & 0 & NT\$ 29,239 & 0 \\
+    NT\$ 50,000 & 37 & 0 & NT\$ 46,990 & 0 \\
+    NT\$ 50,000 & 57 & $-1$ & NT\$ 8,617 & 0 \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+\end{frame}
+
+%==================================================================
+\begin{frame}{Default rate by repayment status}
+  \begin{center}
+  \includegraphics[width=0.82\textwidth]{credit_default_by_status.png}
+
+  \vspace{0.2cm}
+  {\small Each bar is the share of accounts in that repayment status that defaulted next month.}
+  \end{center}
+\end{frame}
+
+%==================================================================
+\begin{frame}{ROC-AUC comparison}
+  \begin{center}
+  \includegraphics[width=0.82\textwidth]{credit_roc_comparison.png}
+
+  \vspace{0.2cm}
+  {\small Each curve plots true positive rate against false positive rate across all cutoffs.}
+  \end{center}
+\end{frame}
+
+%==================================================================
+\section{AI-Powered Financial Reporting}
+
+\begin{frame}{Model outputs summary}
+  \begin{center}
+  {\small Exact figures computed in Sections 2 and 3}
+  \vspace{0.35cm}
+
+  \renewcommand{\arraystretch}{1.2}
+  \footnotesize
+  \begin{tabular}{llr}
+    \toprule
+    Module & Metric & Value \\
+    \midrule
+    DCF Valuation & TCS base EV (WACC 10\%, $g$ 3\%) & Rs 7,48,901.9 cr \\
+    DCF Valuation & TCS conservative EV (WACC 12\%, $g$ 2\%) & Rs 5,37,772.6 cr \\
+    Credit Risk & Baseline default rate (30,000 accounts) & 22.1\% (0.221) \\
+    Credit Risk & Logistic regression ROC-AUC & 0.705 \\
+    Credit Risk & ROC-AUC without repayment status & 0.606 \\
+    Credit Risk & Test confusion matrix (0.5 cutoff) & FN 1,237 \,|\, TP 422 \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+\end{frame}
+
+%==================================================================
+\begin{frame}{End-to-end decision engine}
+  \begin{center}
+  \begin{tikzpicture}[
+      node distance=0.45cm and 0.35cm,
+      stepbox/.style={
+        rectangle, rounded corners=3pt, draw=darkred, line width=0.9pt,
+        fill=gray!20!white, minimum width=3.2cm, minimum height=1.1cm,
+        align=center, font=\footnotesize\bfseries
+      },
+      auditbox/.style={
+        rectangle, rounded corners=3pt, draw=darkred, line width=1.2pt,
+        fill=darkred!15!white, minimum width=3.2cm, minimum height=1.1cm,
+        align=center, font=\footnotesize\bfseries
+      },
+      arr/.style={-{Stealth[length=6pt]}, thick, darkred}
+    ]
+    \node[stepbox] (s1) {1. Raw Statements\\{\scriptsize\normalfont TCS \& Credit CSVs}};
+    \node[stepbox, right=0.55cm of s1] (s2) {2. Clean \& Ratios\\{\scriptsize\normalfont Growth, margin, liquidity}};
+    \node[stepbox, right=0.55cm of s2] (s3) {3. DCF Engine\\{\scriptsize\normalfont FCF, PV, scenarios}};
+
+    \node[stepbox, below=1.0cm of s1] (s4) {4. Credit Scoring\\{\scriptsize\normalfont LogReg, ROC-AUC}};
+    \node[stepbox, right=0.55cm of s4] (s5) {5. Grounded Prompt\\{\scriptsize\normalfont Exact model dict}};
+    \node[auditbox, right=0.55cm of s5] (s6) {6. LLM Summary + Audit\\{\scriptsize\normalfont Verify every number}};
+
+    \draw[arr] (s1) -- (s2);
+    \draw[arr] (s2) -- (s3);
+    \draw[arr] (s3.south) -- ++(0,-0.45) -| (s4.north);
+    \draw[arr] (s4) -- (s5);
+    \draw[arr] (s5) -- (s6);
+  \end{tikzpicture}
+  \end{center}
+\end{frame}
+
+%==================================================================
+\begin{frame}{What you built today}
+  \begin{enumerate}[<+>]
+    \setlength{\itemsep}{0.95em}
+    \item \textbf{Financial Analysis:} Loaded 5 years of TCS statements and calculated key financial ratios
+    \item \textbf{DCF Valuation Engine:} Built a reusable model comparing base and conservative valuations
+    \item \textbf{Credit Risk Model:} Trained logistic regression on 30,000 accounts and audited cutoffs
+    \item \textbf{LLM-Generated Financial Summaries:} Built grounded prompts and audited generated text in Python
+  \end{enumerate}
+\end{frame}
+
+%==================================================================
+\begin{frame}{Thank You}
+  \begin{columns}[c]
+    \begin{column}{0.48\textwidth}
+      \centering
+      \href{https://forms.gle/rSf1Tu5fVYh3tTe5A}{\includegraphics[width=0.42\textwidth]{feedback_qr.png}}\\[0.25em]
+      {\small\href{https://forms.gle/rSf1Tu5fVYh3tTe5A}{\textcolor{black}{Feedback}}}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \includegraphics[width=0.42\textwidth]{topmate_qr.png}\\[0.25em]
+      {\small Book a session}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.35cm}
+  \setbeamercolor{block title}{bg=darkred!80!black, fg=white}
+  \setbeamercolor{block body}{bg=gray!30!white, fg=black}
+  \begin{block}{\centering Connect with Me}
+    \centering
+    \textbf{\href{https://topmate.io/himanshu_jhamb?utm_source=public_profile&utm_campaign=himanshu_jhamb}{\textcolor{darkred}{topmate.io/himanshu\_jhamb}}}\\[0.3em]
+    \href{https://www.linkedin.com/in/hjhamb/}{\textcolor{darkred}{linkedin.com/in/hjhamb}}
+  \end{block}
+\end{frame}
+
+\end{document}

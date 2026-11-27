@@ -1,0 +1,31 @@
+# Local virtual/conda environments
+.conda/
+.venv/
+venv/
+
+# macOS & editor files
+.DS_Store
+.vscode/
+.idea/
+
+# Python & Jupyter caches
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# LaTeX build artifacts & slide previews
+slides/_preview/
+slides/*.aux
+slides/*.log
+slides/*.nav
+slides/*.out
+slides/*.snm
+slides/*.toc
+slides/*.vrb
+slides/*.listing
+slides/*.fls
+slides/*.fdb_latexmk
+slides/*.synctex.gz
+
+# Secrets / environment variables
+.env
