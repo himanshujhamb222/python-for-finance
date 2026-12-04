@@ -99,6 +99,55 @@ LOAN_PURPOSE_OPTIONS = [
     "debt_consolidation",
     "home_improvement",
 ]
+CURRENCY_COLUMNS = {
+    "yearly_income",
+    "loan_amount",
+}
+REFERENCE_COLUMNS = [
+    ("age", "Age in years", "Yes"),
+    ("yearly_income", "Yearly income (USD)", "Yes"),
+    ("home_ownership", "rent, mortgage, own, other", "Yes"),
+    ("employment_years", "Years in current job", "Yes"),
+    ("loan_purpose", "Reason for the loan", "Yes"),
+    ("loan_amount", "Loan requested (USD)", "Yes"),
+    ("loan_pct_income", "Loan divided by yearly income", "Yes"),
+    ("past_default", "Missed a past loan (Y or N)", "Yes"),
+    ("loan_grade", "Bank risk grade (A-G)", "?"),
+    ("interest_rate", "Interest rate offered (%)", "?"),
+    ("repaid", "Paid back (1 = yes, 0 = no)", "Only later"),
+]
+
+
+def _format_reference_value(column: str, applicant: dict) -> str:
+    """Format one column value of a sample applicant for the reference table."""
+    if column == TARGET:
+        return "?"
+    if column == "loan_pct_income":
+        income = max(applicant["yearly_income"], 1)
+        ratio = applicant["loan_amount"] / income
+        return f"{ratio:.2f}"
+    if column not in applicant:
+        return "—"
+    value = applicant[column]
+    if column in CURRENCY_COLUMNS:
+        return f"{value:,}"
+    return str(value)
+
+
+def reference_data() -> pd.DataFrame:
+    """Return the column guide and sample applicants as a clean DataFrame."""
+    rows = []
+    for column, meaning, known in REFERENCE_COLUMNS:
+        row = {
+            "Column": column,
+            "Meaning": meaning,
+            "Known when applying?": known,
+        }
+        for name, applicant in SAMPLE_APPLICANTS.items():
+            row[name] = _format_reference_value(column, applicant)
+        rows.append(row)
+    table = pd.DataFrame(rows)
+    return table
 
 
 def load_applications(csv_path: Path = DATA_PATH) -> pd.DataFrame:

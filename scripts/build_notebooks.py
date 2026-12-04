@@ -871,21 +871,11 @@ def credit_cells() -> list:
         ),
         md("## Preview: credit-approval system"),
         md("### Reference data"),
-        md(
+        code(
             """
-            | Column | Meaning | Known when applying? | Asha | Ben | Chris |
-            | :--- | :--- | :--- | :--- | :--- | :--- |
-            | `age` | Age in years | Yes | 34 | 23 | 26 |
-            | `yearly_income` | Yearly income (USD) | Yes | 60,000 | 25,000 | 30,000 |
-            | `home_ownership` | `rent`, `mortgage`, `own`, `other` | Yes | `mortgage` | `rent` | `rent` |
-            | `employment_years` | Years in current job | Yes | 8 | 1 | 1 |
-            | `loan_purpose` | Reason for the loan | Yes | `home_improvement` | `personal` | `debt_consolidation` |
-            | `loan_amount` | Loan requested (USD) | Yes | 8,000 | 15,000 | 10,000 |
-            | `loan_pct_income` | Loan divided by yearly income | Yes | 0.13 | 0.60 | 0.33 |
-            | `past_default` | Missed a past loan (`Y` or `N`) | Yes | `N` | `N` | `Y` |
-            | `loan_grade` | Bank risk grade (`A`–`G`) | ? | — | — | — |
-            | `interest_rate` | Interest rate offered (`%`) | ? | — | — | — |
-            | `repaid` | Paid back (`1` yes, `0` no) | Only later | ? | ? | ? |
+            from credit_helpers import reference_data
+
+            reference_data()
             """
         ),
         md("### Code"),
@@ -917,6 +907,7 @@ def credit_cells() -> list:
             from credit_helpers import plot_chart
             from credit_helpers import predict_repayment_probs
             from credit_helpers import profit_curve
+            from credit_helpers import reference_data
             from credit_helpers import repayment_rate_by
             from credit_helpers import score_applicants
             from credit_helpers import split_data
