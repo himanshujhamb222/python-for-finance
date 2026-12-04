@@ -854,50 +854,17 @@ def refresher_cells() -> list:
 # 04 Credit-risk project
 # ---------------------------------------------------------------------------
 
-GIVEN_APPLICANTS = """
-applicants = {
-    "Asha": {
-        "yearly_income": 60_000,
-        "loan_amount": 8_000,
-        "age": 34,
-        "home_ownership": "mortgage",
-        "loan_purpose": "home_improvement",
-        "employment_years": 8,
-        "past_default": "N",
-    },
-    "Ben": {
-        "yearly_income": 25_000,
-        "loan_amount": 15_000,
-        "age": 23,
-        "home_ownership": "rent",
-        "loan_purpose": "personal",
-        "employment_years": 1,
-        "past_default": "N",
-    },
-    "Chris": {
-        "yearly_income": 30_000,
-        "loan_amount": 10_000,
-        "age": 26,
-        "home_ownership": "rent",
-        "loan_purpose": "debt_consolidation",
-        "employment_years": 1,
-        "past_default": "Y",
-    },
-}
-"""
-
-
 def credit_cells() -> list:
     """All cells of the credit-risk project notebook."""
     cells = [
-        code(SETUP_CODE),
+        code(SETUP_CODE + '\nprint("Environment ready!")'),
         md(
             """
-            # 4. Credit-Risk Project at a Lender
+            # 4. Credit-Risk Project at a Bank
 
             | Item | Details |
             | :--- | :--- |
-            | **Question** | Will this applicant repay the loan? |
+            | **Question** | Will this customer repay the loan? |
             | **Data** | `data/credit_applications.csv` (32,581 US loans, `$`) |
             | **Target** | `repaid` (`1` repaid, `0` defaulted) |
             """
@@ -906,11 +873,19 @@ def credit_cells() -> list:
         md("### Reference data"),
         md(
             """
-            | Applicant | Income | Loan | Age | Home | Purpose | Employment | Past default |
-            | :--- | ---: | ---: | ---: | :--- | :--- | ---: | :--- |
-            | Asha | $60,000 | $8,000 | 34 | mortgage | home_improvement | 8 | N |
-            | Ben | $25,000 | $15,000 | 23 | rent | personal | 1 | N |
-            | Chris | $30,000 | $10,000 | 26 | rent | debt_consolidation | 1 | Y |
+            | Column | Meaning | Known when applying? | Asha | Ben | Chris |
+            | :--- | :--- | :--- | :--- | :--- | :--- |
+            | `age` | Age in years | Yes | 34 | 23 | 26 |
+            | `yearly_income` | Yearly income (`$`) | Yes | $60,000 | $25,000 | $30,000 |
+            | `home_ownership` | `rent`, `mortgage`, `own`, `other` | Yes | mortgage | rent | rent |
+            | `employment_years` | Years in current job | Yes | 8 | 1 | 1 |
+            | `loan_purpose` | Reason for the loan | Yes | home_improvement | personal | debt_consolidation |
+            | `loan_amount` | Loan requested (`$`) | Yes | $8,000 | $15,000 | $10,000 |
+            | `loan_pct_income` | Loan divided by yearly income | Yes | 0.13 | 0.60 | 0.33 |
+            | `past_default` | Missed a past loan (`Y` or `N`) | Yes | N | N | Y |
+            | `loan_grade` | Bank risk grade (`A`–`G`) | ? | — | — | — |
+            | `interest_rate` | Interest rate offered (`%`) | ? | — | — | — |
+            | `repaid` | Paid back (`1` yes, `0` no) | Only later | ? | ? | ? |
             """
         ),
         md("### Code"),
@@ -922,146 +897,113 @@ def credit_cells() -> list:
             """
         ),
         md("> **Next:** open `00_python_refresher.ipynb`, then return here for Part 1."),
-        md("## Setup: libraries and constants"),
+        md("## Setup: libraries and settings"),
         md("### Code"),
         code(
             """
             import warnings
 
-            import matplotlib.pyplot as plt
             import numpy as np
             import pandas as pd
 
+            from credit_helpers import SAMPLE_APPLICANTS
+            from credit_helpers import add_to_leaderboard
+            from credit_helpers import best_cutoff_from
             from credit_helpers import build_model
+            from credit_helpers import business_confusion
+            from credit_helpers import count_outcomes
+            from credit_helpers import default_rate_by
             from credit_helpers import get_model_parameters
             from credit_helpers import launch_demo
+            from credit_helpers import plot_chart
             from credit_helpers import predict_repayment_probs
-            from credit_helpers import score_applicant
+            from credit_helpers import profit_curve
+            from credit_helpers import repayment_rate_by
+            from credit_helpers import score_applicants
             from credit_helpers import split_data
 
             warnings.filterwarnings("ignore")
+            pd.set_option("display.max_colwidth", None)
+            print("Libraries loaded!")
             """
         ),
         code(
             """
             DATA_PATH = "data/credit_applications.csv"
             LEAKAGE_COLUMNS = ["loan_grade", "interest_rate"]
-            MAX_EMPLOYMENT_GAP_YEARS = 14
+            MIN_WORKING_START_AGE = 14
             INCOME_CAP = 500_000
+            print("Settings ready!")
             """
         ),
     ]
 
     # Part 1 -----------------------------------------------------------------
-    cells += [
-        md("# Part 1: Business problem and data"),
-        md("## Column reference"),
-        md(
-            """
-            | Column | Meaning | Known at application? |
-            | :--- | :--- | :--- |
-            | `age` | Applicant age (years) | Yes |
-            | `yearly_income` | Yearly income (`$`) | Yes |
-            | `home_ownership` | `rent`, `mortgage`, `own`, `other` | Yes |
-            | `employment_years` | Years in current job | Yes |
-            | `loan_purpose` | Loan purpose | Yes |
-            | `loan_amount` | Amount requested (`$`) | Yes |
-            | `loan_pct_income` | `loan_amount / yearly_income` | Yes |
-            | `past_default` | Prior default (`Y` or `N`) | Yes |
-            | `loan_grade` | Lender risk grade (`A`–`G`) | ? |
-            | `interest_rate` | Offered rate (`%`) | ? |
-            | `repaid` | Target (`1` repaid, `0` defaulted) | Only later |
-            """
-        ),
-    ]
+    cells += [md("# Part 1: Business problem and data")]
     cells += section(
         "Load the applications",
-        "Load the CSV, print its shape, and preview the first 10 rows.",
+        "Load the CSV file, check its size, and preview the first 10 rows.",
         [
             """
-            # load the CSV file
             applications = pd.read_csv(DATA_PATH)
-            n_rows = applications.shape[0]
-            n_cols = applications.shape[1]
-            print(f"Applications: {n_rows:,} rows, {n_cols} columns")
+            applications.shape
             """,
             """
-            # preview the first 10 rows
             applications.head(10)
             """,
         ],
     )
     cells += section(
         "Target balance",
-        "Count repaid vs defaulted loans and plot the split.",
+        "Count repaid vs unpaid loans and draw a pie chart.",
         [
             """
-            # count repaid and defaulted loans
-            outcome_counts = applications["repaid"].value_counts()
-            repaid_share = applications["repaid"].mean()
-            default_share = 1 - repaid_share
-            print(outcome_counts)
-            print(f"Repaid: {repaid_share:.1%}, defaulted: {default_share:.1%}")
+            outcome_df = count_outcomes(applications)
+            outcome_df
             """,
             """
-            # plot the outcome counts
-            labels = ["Defaulted (0)", "Repaid (1)"]
-            values = [outcome_counts[0], outcome_counts[1]]
-            plt.figure(figsize=(5, 3))
-            plt.bar(labels, values, color=["#a51c30", "#1b7a3a"])
-            plt.title("Past loan outcomes")
-            plt.ylabel("Applications")
-            plt.show()
+            plot_chart(outcome_df, x="outcome", y="count", chart_type="pie", title="Past loan outcomes")
             """,
         ],
         question=answer(
             """
             - Approving everyone is 78.2% accurate.
-            - Why does that fail a lender?
+            - Why is that bad for a bank?
             """,
             "",
             """
-            - The remaining 21.8% are all defaults.
-            - Each default loses a large share of loan principal.
-            - We need risk separation plus a profit-driven cutoff.
+            - The other 21.8% are unpaid loans.
+            - Each unpaid loan loses most of the money lent.
+            - The bank must spot risky loans and set a smart approval cutoff.
             """,
         ),
     )
     cells += [
-        md("## Leakage: post-application columns"),
+        md("## Leakage: columns known only after bank review"),
         md("### Question"),
         md(
             answer(
                 """
-                - Check the column table above.
-                - Which two columns arrive after underwriting?
+                - Check the reference data table above.
+                - Which two columns come after bank review?
                 """,
                 """
-                by_grade = applications.groupby("loan_grade")
-                grade_repaid = by_grade["repaid"].mean()
-                grade_default = 1 - grade_repaid
-                print(grade_default.round(2))
+                default_rate_by(applications, "loan_grade")
                 """,
                 """
-                - `loan_grade` and `interest_rate` are assigned after risk review.
-                - Grade `G` loans default 98% of the time.
-                - Keeping them causes **data leakage** and fails on new applicants.
+                - `loan_grade` and `interest_rate` are decided after the bank reviews the loan.
+                - Grade `G` loans fail 98% of the time.
+                - Using them causes **data leakage** and fails on new customers.
                 """,
             )
         ),
         TryIt(
             solution="""
-            by_grade = applications.groupby("loan_grade")
-            grade_repaid = by_grade["repaid"].mean()
-            grade_default = 1 - grade_repaid
-            print(grade_default.round(2))
+            default_rate_by(applications, "loan_grade")
             """,
             stub="""
             # TODO: replace "past_default" with "loan_grade"
-            by_grade = applications.groupby("past_default")
-            grade_repaid = by_grade["repaid"].mean()
-            grade_default = 1 - grade_repaid
-            print(grade_default.round(2))
+            default_rate_by(applications, "past_default")
             """,
         ),
     ]
@@ -1070,35 +1012,22 @@ def credit_cells() -> list:
     cells += [md("# Part 2: Cleaning")]
     cells += section(
         "Find the problems",
-        "Audit missing values, duplicates, impossible employment lengths, and extreme incomes.",
+        "Find missing values, duplicate rows, impossible job years, and very high incomes.",
         [
             """
-            # check missing values per column
-            is_missing = applications.isna()
-            missing_counts = is_missing.sum()
-            only_missing = missing_counts[missing_counts > 0]
-            print(only_missing)
+            applications.isna().sum()
             """,
             """
-            # check exact duplicate rows
-            is_duplicate = applications.duplicated()
-            duplicate_count = is_duplicate.sum()
-            print(f"Exact duplicate rows: {duplicate_count}")
+            applications.duplicated().sum()
             """,
             """
-            # check impossible employment lengths
-            max_employment = applications["age"] - MAX_EMPLOYMENT_GAP_YEARS
-            impossible_employment = applications["employment_years"] > max_employment
-            impossible_count = impossible_employment.sum()
-            print(f"Employment longer than age minus 14: {impossible_count}")
+            (applications["employment_years"] > applications["age"] - MIN_WORKING_START_AGE).sum()
             """,
             """
-            # check extreme yearly incomes
-            high_income = applications["yearly_income"] > INCOME_CAP
-            high_income_count = high_income.sum()
-            largest_income = applications["yearly_income"].max()
-            print(f"Incomes above ${INCOME_CAP:,}: {high_income_count}")
-            print(f"Largest income: ${largest_income:,}")
+            (applications["yearly_income"] > INCOME_CAP).sum()
+            """,
+            """
+            applications["yearly_income"].max()
             """,
         ],
         fundamentals="""
@@ -1106,46 +1035,33 @@ def credit_cells() -> list:
         | :--- | :--- |
         | Missing values | `.isna().sum()` |
         | Duplicates | `.duplicated().sum()` |
-        | Impossible employment | `employment_years > age - 14` |
-        | Extreme income | `yearly_income > 500_000` |
+        | Impossible job years | `employment_years > age - 14` |
+        | Very high income | `yearly_income > 500_000` |
         """,
     )
     cells += section(
         "Decide: drop or cap",
-        "Clean invalid rows, cap extreme incomes, and report the row counts.",
+        "Drop invalid rows, cap very high incomes, and check the counts at each step.",
         [
             """
-            # step 1: drop exact duplicates
             deduped = applications.drop_duplicates()
+            len(deduped)
             """,
             """
-            # step 2: drop impossible employment lengths
-            max_employment = deduped["age"] - MAX_EMPLOYMENT_GAP_YEARS
-            impossible = deduped["employment_years"] > max_employment
-            valid_rows = deduped[~impossible]
-            clean_df = valid_rows.copy()
+            clean_df = deduped[~(deduped["employment_years"] > deduped["age"] - MIN_WORKING_START_AGE)].copy()
+            len(clean_df)
             """,
             """
-            # step 3: cap extreme incomes at INCOME_CAP
-            above_cap = clean_df["yearly_income"] > INCOME_CAP
-            n_capped = above_cap.sum()
             clean_df["yearly_income"] = clean_df["yearly_income"].clip(upper=INCOME_CAP)
-            """,
-            """
-            # step 4: report cleaning impact
-            rows_before = len(applications)
-            rows_after = len(clean_df)
-            n_dropped = rows_before - rows_after
-            print(f"Rows before: {rows_before:,}, after: {rows_after:,}")
-            print(f"Rows dropped: {n_dropped}, incomes capped: {n_capped}")
+            clean_df["yearly_income"].max()
             """,
         ],
         fundamentals="""
         | Issue | Action | Why |
         | :--- | :--- | :--- |
-        | Duplicates / impossible rows | Drop | Cannot be valid observations |
-        | Extreme incomes (`>$500k`) | Cap | Valid customers, avoids skew |
-        | Missing `employment_years` | Keep | Model fills with median |
+        | Duplicate or impossible rows | Drop | Not real data |
+        | Very high incomes (`>$500k`) | Cap | Real customers, keeps numbers balanced |
+        | Missing `employment_years` | Keep | Model fills with the middle value |
         """,
         question=answer(
             """
@@ -1153,205 +1069,119 @@ def credit_cells() -> list:
             - How many rows would that remove?
             """,
             """
-            rows_before_cap = deduped[~impossible]
-            too_rich = rows_before_cap["yearly_income"] > INCOME_CAP
-            removed_count = too_rich.sum()
-            print(f"Rows removed by dropping high incomes: {removed_count}")
+            (deduped["yearly_income"] > INCOME_CAP).sum()
             """,
             """
-            - Output: `Rows removed by dropping high incomes: 50`.
-            - Capping retains those 50 valid applicants.
+            - Output: `50`.
+            - Capping keeps those 50 real customers.
             """,
         ),
         tryit=TryIt(
             solution="""
-            rows_before_cap = deduped[~impossible]
-            too_rich = rows_before_cap["yearly_income"] > INCOME_CAP
-            removed_count = too_rich.sum()
-            print(f"Rows removed by dropping high incomes: {removed_count}")
+            (deduped["yearly_income"] > INCOME_CAP).sum()
             """,
             stub="""
-            # start from rows without duplicates or impossible employment
-            rows_before_cap = deduped[~impossible]
-
             # TODO: replace 0 with INCOME_CAP
-            too_rich = rows_before_cap["yearly_income"] > 0
-            removed_count = too_rich.sum()
-            print(f"Rows removed by dropping high incomes: {removed_count}")
+            (deduped["yearly_income"] > 0).sum()
             """,
         ),
     )
     cells += section(
         "Drop the leakage columns",
-        "Remove `loan_grade` and `interest_rate` before modelling.",
+        "Remove `loan_grade` and `interest_rate` before training the model.",
         [
             """
-            # keep only application-time columns
             model_df = clean_df.drop(columns=LEAKAGE_COLUMNS)
-            model_columns = list(model_df.columns)
-            print(f"Columns for modelling: {model_columns}")
+            list(model_df.columns)
             """,
         ],
         fundamentals="""
         | Table | Columns kept |
         | :--- | :--- |
-        | `model_df` | Application-time features + `repaid` |
-        | `clean_df` | Retains leakage columns for Part 4 check |
+        | `model_df` | Application columns + `repaid` |
+        | `clean_df` | Keeps all columns for a later check |
         """,
     )
 
     # Part 3 -----------------------------------------------------------------
     cells += [md("# Part 3: EDA")]
     cells += section(
-        "EDA helper functions",
-        "Define three helpers for repayment rates, bar charts, and line charts.",
+        "Repayment rate by past default",
+        "Compare repayment rates for customers with and without a past default.",
         [
-            '''
-            def repayment_rate_by(df: pd.DataFrame, column: str) -> pd.Series:
-                """Calculate the repayment rate for each group in a column."""
-                grouped = df.groupby(column, observed=True)
-                rates = grouped["repaid"].mean()
-                rounded_rates = rates.round(3)
-                return rounded_rates
-            ''',
-            '''
-            def plot_rate_bars(rates: pd.Series, title: str) -> None:
-                """Draw a bar chart of repayment rates for categories."""
-                labels = []
-                for label in rates.index:
-                    labels.append(str(label))
-                plt.figure(figsize=(6, 3))
-                plt.bar(labels, rates.values, color="#a51c30")
-                plt.ylim(0, 1)
-                plt.ylabel("Repayment rate")
-                plt.title(title)
-                plt.show()
-            ''',
-            '''
-            def plot_rate_line(rates: pd.Series, title: str, xlabel: str) -> None:
-                """Draw a line chart of repayment rates across ordered bands."""
-                labels = []
-                for label in rates.index:
-                    labels.append(str(label))
-                plt.figure(figsize=(6, 3))
-                plt.plot(labels, rates.values, color="#a51c30", marker="o", linewidth=2)
-                plt.ylim(0, 1)
-                plt.xlabel(xlabel)
-                plt.ylabel("Repayment rate")
-                plt.title(title)
-                plt.grid(True, alpha=0.3)
-                plt.show()
-            ''',
+            """
+            default_rates = repayment_rate_by(model_df, "past_default")
+            default_rates
+            """,
+            """
+            plot_chart(default_rates, x="past_default", y="repayment_rate", chart_type="bar", title="Repayment rate by past default")
+            """,
         ],
         fundamentals="""
-        | Data type | Chart | Helper |
+        | Chart type | When to use | Call |
         | :--- | :--- | :--- |
-        | Unordered categories | Bar chart | `plot_rate_bars` |
-        | Ordered numeric bands | Line chart | `plot_rate_line` |
+        | `pie` | Parts of a whole | `plot_chart(df, x, y, chart_type="pie")` |
+        | `bar` | Separate groups | `plot_chart(df, x, y, chart_type="bar")` |
+        | `line` | Ordered brackets or steps | `plot_chart(df, x, y, chart_type="line")` |
         """,
     )
     cells += section(
-        "Repayment rate by past default",
-        "Compare repayment rates with and without a prior default.",
-        [
-            """
-            # compute repayment rates by past default
-            default_rates = repayment_rate_by(model_df, "past_default")
-            print(default_rates)
-            """,
-            """
-            # draw a bar chart for the two categories
-            plot_rate_bars(default_rates, "Repayment rate by past default")
-            """,
-        ],
-    )
-    cells += section(
         "Repayment rate by loan burden",
-        "Bin `loan_pct_income` into ordered bands and plot the trend.",
+        "Group `loan_pct_income` into brackets and plot the trend.",
         [
             """
-            # create ordered loan-burden bands
-            BURDEN_BINS = [0, 0.10, 0.20, 0.30, 1.0]
-            BURDEN_LABELS = ["0-10%", "10-20%", "20-30%", "30%+"]
-            model_df["burden_band"] = pd.cut(
-                model_df["loan_pct_income"],
-                BURDEN_BINS,
-                labels=BURDEN_LABELS,
-            )
+            model_df["burden_band"] = pd.cut(model_df["loan_pct_income"], [0, 0.10, 0.20, 0.30, 1.0], labels=["0-10%", "10-20%", "20-30%", "30%+"])
+            model_df["burden_band"].value_counts()
             """,
             """
-            # calculate repayment rate for each band
             burden_rates = repayment_rate_by(model_df, "burden_band")
-            print(burden_rates)
+            burden_rates
             """,
             """
-            # plot the trend across ordered bands
-            plot_rate_line(burden_rates, "Repayment rate by loan burden", "Loan burden band")
+            plot_chart(burden_rates, x="burden_band", y="repayment_rate", chart_type="line", title="Repayment rate by loan burden")
             """,
         ],
         question=answer(
             """
-            - Change bins to 15%, 30%, 50%+.
+            - Change brackets to 15%, 30%, 50%+.
             - What happens above 50% of income?
             """,
             """
-            new_bins = [0, 0.15, 0.30, 0.50, 1.0]
-            new_labels = ["0-15%", "15-30%", "30-50%", "50%+"]
-            new_bands = pd.cut(model_df["loan_pct_income"], new_bins, labels=new_labels)
-            grouped_bands = model_df.groupby(new_bands, observed=True)
-            new_rates = grouped_bands["repaid"].mean()
-            print(new_rates.round(3))
+            model_df["new_burden"] = pd.cut(model_df["loan_pct_income"], [0, 0.15, 0.30, 0.50, 1.0], labels=["0-15%", "15-30%", "30-50%", "50%+"])
+            repayment_rate_by(model_df, "new_burden")
             """,
             """
             - Output: `0.878`, `0.798`, `0.302`, `0.216`.
             - Above 50% of income, only ~1 in 5 loans is repaid.
-            - That motivates the 50% hard policy cap.
+            - That explains the bank's 50% hard limit.
             """,
         ),
         tryit=TryIt(
             solution="""
-            new_bins = [0, 0.15, 0.30, 0.50, 1.0]
-            new_labels = ["0-15%", "15-30%", "30-50%", "50%+"]
-            new_bands = pd.cut(model_df["loan_pct_income"], new_bins, labels=new_labels)
-            grouped_bands = model_df.groupby(new_bands, observed=True)
-            new_rates = grouped_bands["repaid"].mean()
-            print(new_rates.round(3))
+            model_df["new_burden"] = pd.cut(model_df["loan_pct_income"], [0, 0.15, 0.30, 0.50, 1.0], labels=["0-15%", "15-30%", "30-50%", "50%+"])
+            repayment_rate_by(model_df, "new_burden")
             """,
             stub="""
-            # TODO: update new_bins to [0, 0.15, 0.30, 0.50, 1.0]
-            new_bins = [0, 0.10, 0.20, 0.30, 1.0]
-            # TODO: update new_labels to ["0-15%", "15-30%", "30-50%", "50%+"]
-            new_labels = ["0-10%", "10-20%", "20-30%", "30%+"]
-
-            new_bands = pd.cut(model_df["loan_pct_income"], new_bins, labels=new_labels)
-            grouped_bands = model_df.groupby(new_bands, observed=True)
-            new_rates = grouped_bands["repaid"].mean()
-            print(new_rates.round(3))
+            # TODO: update bins to [0, 0.15, 0.30, 0.50, 1.0] and labels to ["0-15%", "15-30%", "30-50%", "50%+"]
+            model_df["new_burden"] = pd.cut(model_df["loan_pct_income"], [0, 0.10, 0.20, 0.30, 1.0], labels=["0-10%", "10-20%", "20-30%", "30%+"])
+            repayment_rate_by(model_df, "new_burden")
             """,
         ),
     )
     cells += section(
         "Repayment rate by income",
-        "Bin `yearly_income` into ordered bands and plot the trend.",
+        "Group `yearly_income` into brackets and plot the trend.",
         [
             """
-            # create ordered income bands
-            INCOME_BINS = [0, 35_000, 55_000, 80_000, INCOME_CAP]
-            INCOME_LABELS = ["<=35k", "35k-55k", "55k-80k", "80k+"]
-            model_df["income_band"] = pd.cut(
-                model_df["yearly_income"],
-                INCOME_BINS,
-                labels=INCOME_LABELS,
-            )
+            model_df["income_band"] = pd.cut(model_df["yearly_income"], [0, 35_000, 55_000, 80_000, INCOME_CAP], labels=["<=35k", "35k-55k", "55k-80k", "80k+"])
+            model_df["income_band"].value_counts()
             """,
             """
-            # calculate repayment rate for each income band
             income_rates = repayment_rate_by(model_df, "income_band")
-            print(income_rates)
+            income_rates
             """,
             """
-            # plot the trend across income bands
-            plot_rate_line(income_rates, "Repayment rate by yearly income", "Yearly income band")
+            plot_chart(income_rates, x="income_band", y="repayment_rate", chart_type="line", title="Repayment rate by yearly income")
             """,
         ],
         question=answer(
@@ -1360,32 +1190,26 @@ def credit_cells() -> list:
             - Which group repays the least?
             """,
             """
-            column_name = "loan_purpose"
-            group_rates = repayment_rate_by(model_df, column_name)
-            sorted_rates = group_rates.sort_values()
-            print(sorted_rates)
-            plot_rate_bars(sorted_rates, f"Repayment rate by {column_name}")
+            group_rates = repayment_rate_by(model_df, "loan_purpose", sort=True)
+            print(group_rates)
+            plot_chart(group_rates, x="loan_purpose", y="repayment_rate", chart_type="bar", title="Repayment rate by loan purpose")
             """,
             """
-            - `loan_purpose`: `debt_consolidation` lowest (~71%), `venture` highest (~85%).
-            - `home_ownership`: `rent` lowest (~68%), `own` highest (~93%).
+            - `loan_purpose`: `debt_consolidation` is lowest (~71%), `venture` is highest (~85%).
+            - `home_ownership`: `rent` is lowest (~68%), `own` is highest (~93%).
             """,
         ),
         tryit=TryIt(
             solution="""
-            column_name = "loan_purpose"
-            group_rates = repayment_rate_by(model_df, column_name)
-            sorted_rates = group_rates.sort_values()
-            print(sorted_rates)
-            plot_rate_bars(sorted_rates, f"Repayment rate by {column_name}")
+            group_rates = repayment_rate_by(model_df, "loan_purpose", sort=True)
+            print(group_rates)
+            plot_chart(group_rates, x="loan_purpose", y="repayment_rate", chart_type="bar", title="Repayment rate by loan purpose")
             """,
             stub="""
             # TODO: replace "past_default" with "loan_purpose" or "home_ownership"
-            column_name = "past_default"
-            group_rates = repayment_rate_by(model_df, column_name)
-            sorted_rates = group_rates.sort_values()
-            print(sorted_rates)
-            plot_rate_bars(sorted_rates, f"Repayment rate by {column_name}")
+            group_rates = repayment_rate_by(model_df, "past_default", sort=True)
+            print(group_rates)
+            plot_chart(group_rates, x="past_default", y="repayment_rate", chart_type="bar")
             """,
         ),
     )
@@ -1399,10 +1223,10 @@ def credit_cells() -> list:
             """
             | Concept | Meaning |
             | :--- | :--- |
-            | **80 / 20 split** | Train on 80%, evaluate honestly on 20% unseen |
-            | **Weight (parameter)** | One learned number per input feature |
+            | **80 / 20 split** | Train on 80%, test honestly on 20% unseen data |
+            | **Weight (parameter)** | One learned number per input column |
             | **Sign (`+` / `-`)** | `+` raises repayment chance, `-` lowers it |
-            | **Output** | Repayment probability from `0%` to `100%` |
+            | **Output** | Repayment chance from `0%` to `100%` |
             """
         ),
         md("## Concept: cutoff and confusion matrix"),
@@ -1412,16 +1236,16 @@ def credit_cells() -> list:
             | Rule / change | Effect |
             | :--- | :--- |
             | `prob >= cutoff` | **Approve**, else **Decline** |
-            | Raise cutoff | Fewer defaults, more good customers rejected |
-            | Lower cutoff | More good loans approved, more defaults |
+            | Raise cutoff | Fewer unpaid loans, more good customers turned away |
+            | Lower cutoff | More good loans approved, more unpaid loans |
             """
         ),
         md("### Confusion matrix"),
         md(
             """
-            | Model decision | Actually repaid (`1`) | Actually defaulted (`0`) |
+            | Bank decision | Actually repaid (`1`) | Actually defaulted (`0`) |
             | :--- | :--- | :--- |
-            | **Approve** (`prob >= cutoff`) | **Good loan approved** (earns interest) | **Wrong approval** (default loss) |
+            | **Approve** (`prob >= cutoff`) | **Good loan approved** (earns interest) | **Wrong approval** (bank loses money) |
             | **Decline** (`prob < cutoff`) | **Wrong rejection** (good customer lost) | **Bad loan declined** (loss avoided) |
             """
         ),
@@ -1430,8 +1254,8 @@ def credit_cells() -> list:
             """
             | Metric | Meaning |
             | :--- | :--- |
-            | **Accuracy (ROC-AUC)** | Chance a random repayer outranks a random defaulter |
-            | **Scale** | `0.50` coin flip, `1.00` perfect separation |
+            | **Accuracy (ROC-AUC)** | How well the model ranks good borrowers above bad ones |
+            | **Scale** | `0.50` random guess, `1.00` perfect ranking |
             """
         ),
     ]
@@ -1440,45 +1264,24 @@ def credit_cells() -> list:
         "Split `model_df` into 80% `train_df` and 20% `test_df`.",
         [
             """
-            # split into 80% training and 20% test tables
             train_df, test_df = split_data(model_df)
-            print(f"Training rows: {len(train_df):,}")
-            print(f"Test rows: {len(test_df):,}")
+            print(f"Training rows: {len(train_df):,} | Test rows: {len(test_df):,}")
             """,
         ],
     )
     cells += section(
         "Baseline logistic regression",
-        "Train a 4-feature logistic regression and log its test ROC-AUC.",
+        "Train a 4-column model and record its test score.",
         [
-            '''
-            def add_to_leaderboard(
-                board: list,
-                model_type: str,
-                features: list,
-                accuracy: float,
-            ) -> pd.DataFrame:
-                """Record one model run and return the leaderboard sorted by Accuracy (ROC-AUC)."""
-                feature_text = ", ".join(features)
-                row = {
-                    "model": model_type,
-                    "features": feature_text,
-                    "n_features": len(features),
-                    "accuracy (ROC-AUC)": accuracy,
-                }
-                board.append(row)
-                table = pd.DataFrame(board)
-                sorted_table = table.sort_values("accuracy (ROC-AUC)", ascending=False)
-                return sorted_table
-            ''',
             """
-            # train baseline model on 4 features
             FEATURES = ["yearly_income", "loan_amount", "loan_pct_income", "past_default"]
-            my_model, my_accuracy = build_model(train_df, test_df, FEATURES)
-            print(f"Test accuracy (ROC-AUC) with {len(FEATURES)} features: {my_accuracy}")
+            FEATURES
             """,
             """
-            # start the model leaderboard
+            my_model, my_accuracy = build_model(train_df, test_df, FEATURES)
+            my_accuracy
+            """,
+            """
             leaderboard = []
             add_to_leaderboard(leaderboard, "logistic", FEATURES, my_accuracy)
             """,
@@ -1486,27 +1289,19 @@ def credit_cells() -> list:
         fundamentals="""
         | Helper | What it does |
         | :--- | :--- |
-        | `build_model(train, test, features)` | Imputes, scales, encodes, fits, and returns `(model, ROC-AUC)` |
+        | `build_model(train, test, features)` | Fills missing values, trains the model, and returns `(model, score)` |
         """,
     )
     cells += section(
         "Inspect the model parameters",
-        "Print and plot the learned weights of `my_model`.",
+        "Show and plot the learned weights of `my_model`.",
         [
             """
-            # read the learned feature weights
             params_4 = get_model_parameters(my_model)
             params_4
             """,
             """
-            # plot the learned weights
-            ordered_params = params_4.sort_values("weight")
-            plt.figure(figsize=(6, 3))
-            plt.barh(ordered_params["feature"], ordered_params["weight"], color="#a51c30")
-            plt.axvline(0, color="black", linewidth=1)
-            plt.xlabel("Model weight (parameter)")
-            plt.title("Baseline logistic regression parameters")
-            plt.show()
+            plot_chart(params_4, x="feature", y="weight", chart_type="bar", title="Baseline model weights")
             """,
         ],
         fundamentals="""
@@ -1517,7 +1312,7 @@ def credit_cells() -> list:
         """,
         question=answer(
             """
-            - Which feature lowers repayment chance most?
+            - Which column lowers repayment chance most?
             - Does that match your EDA?
             """,
             "",
@@ -1530,59 +1325,34 @@ def credit_cells() -> list:
     cells += [
         md("## Add more features"),
         md("### Task"),
-        md("Add the remaining 4 application-time features and retrain `my_model`."),
+        md("Add the other 4 application columns and retrain `my_model`."),
         md("### Question"),
         md(
             answer(
                 """
-                - Add the 4 remaining application features.
+                - Add the 4 remaining application columns.
                 - Retrain `my_model` and update leaderboard.
                 """,
                 """
-                FEATURES = [
-                    "yearly_income",
-                    "loan_amount",
-                    "loan_pct_income",
-                    "past_default",
-                    "age",
-                    "employment_years",
-                    "home_ownership",
-                    "loan_purpose",
-                ]
+                FEATURES = ["yearly_income", "loan_amount", "loan_pct_income", "past_default", "age", "employment_years", "home_ownership", "loan_purpose"]
                 my_model, my_accuracy = build_model(train_df, test_df, FEATURES)
                 add_to_leaderboard(leaderboard, "logistic", FEATURES, my_accuracy)
                 """,
                 """
-                - Test ROC-AUC rises from `0.779` to `0.811` with 8 features.
+                - Test score rises from `0.779` to `0.811` with 8 columns.
                 - `home_ownership` and `loan_purpose` drive most of the gain.
                 """,
             )
         ),
         TryIt(
             solution="""
-            FEATURES = [
-                "yearly_income",
-                "loan_amount",
-                "loan_pct_income",
-                "past_default",
-                "age",
-                "employment_years",
-                "home_ownership",
-                "loan_purpose",
-            ]
+            FEATURES = ["yearly_income", "loan_amount", "loan_pct_income", "past_default", "age", "employment_years", "home_ownership", "loan_purpose"]
             my_model, my_accuracy = build_model(train_df, test_df, FEATURES)
             add_to_leaderboard(leaderboard, "logistic", FEATURES, my_accuracy)
             """,
             stub="""
             # TODO: add "age", "employment_years", "home_ownership", "loan_purpose"
-            FEATURES = [
-                "yearly_income",
-                "loan_amount",
-                "loan_pct_income",
-                "past_default",
-            ]
-
-            # retrain and add to the leaderboard
+            FEATURES = ["yearly_income", "loan_amount", "loan_pct_income", "past_default"]
             my_model, my_accuracy = build_model(train_df, test_df, FEATURES)
             add_to_leaderboard(leaderboard, "logistic", FEATURES, my_accuracy)
             """,
@@ -1591,21 +1361,13 @@ def credit_cells() -> list:
         md("### Code"),
         code(
             """
-            # print parameters of the updated logistic regression
             params_full = get_model_parameters(my_model)
             params_full
             """
         ),
         code(
             """
-            # plot the updated model weights
-            ordered_full = params_full.sort_values("weight")
-            plt.figure(figsize=(7, 5))
-            plt.barh(ordered_full["feature"], ordered_full["weight"], color="#a51c30")
-            plt.axvline(0, color="black", linewidth=1)
-            plt.xlabel("Model weight (parameter)")
-            plt.title("Full logistic regression parameters")
-            plt.show()
+            plot_chart(params_full, x="feature", y="weight", chart_type="bar", title="Full model weights")
             """
         ),
     ]
@@ -1619,38 +1381,23 @@ def credit_cells() -> list:
                 - Save it in `tree_model`.
                 """,
                 """
-                tree_model, tree_accuracy = build_model(
-                    train_df,
-                    test_df,
-                    FEATURES,
-                    model_type="tree",
-                )
+                tree_model, tree_accuracy = build_model(train_df, test_df, FEATURES, model_type="tree")
                 add_to_leaderboard(leaderboard, "tree", FEATURES, tree_accuracy)
                 """,
                 """
                 - Depth-5 tree scores `0.825` vs `0.811` for logistic regression.
-                - Lenders often keep logistic regression for transparent regulator explanations.
+                - Banks often keep logistic regression because it is easy to explain.
                 """,
             )
         ),
         TryIt(
             solution="""
-            tree_model, tree_accuracy = build_model(
-                train_df,
-                test_df,
-                FEATURES,
-                model_type="tree",
-            )
+            tree_model, tree_accuracy = build_model(train_df, test_df, FEATURES, model_type="tree")
             add_to_leaderboard(leaderboard, "tree", FEATURES, tree_accuracy)
             """,
             stub="""
             # TODO: change model_type from "logistic" to "tree"
-            tree_model, tree_accuracy = build_model(
-                train_df,
-                test_df,
-                FEATURES,
-                model_type="logistic",
-            )
+            tree_model, tree_accuracy = build_model(train_df, test_df, FEATURES, model_type="logistic")
             add_to_leaderboard(leaderboard, "tree", FEATURES, tree_accuracy)
             """,
         ),
@@ -1664,31 +1411,26 @@ def credit_cells() -> list:
                 """,
                 """
                 leaky_train, leaky_test = split_data(clean_df)
-                leaky_features = FEATURES + LEAKAGE_COLUMNS
-                leaky_model, leaky_accuracy = build_model(leaky_train, leaky_test, leaky_features)
-                add_to_leaderboard(leaderboard, "logistic + leakage", leaky_features, leaky_accuracy)
+                leaky_model, leaky_accuracy = build_model(leaky_train, leaky_test, FEATURES + LEAKAGE_COLUMNS)
+                add_to_leaderboard(leaderboard, "logistic + leakage", FEATURES + LEAKAGE_COLUMNS, leaky_accuracy)
                 """,
                 """
-                - ROC-AUC jumps to `0.870` by reading the lender's own risk grade.
-                - Those columns do not exist at application time.
+                - Score jumps to `0.870` by reading the bank's own risk grade.
+                - Those columns do not exist when a customer applies.
                 """,
             )
         ),
         TryIt(
             solution="""
             leaky_train, leaky_test = split_data(clean_df)
-            leaky_features = FEATURES + LEAKAGE_COLUMNS
-            leaky_model, leaky_accuracy = build_model(leaky_train, leaky_test, leaky_features)
-            add_to_leaderboard(leaderboard, "logistic + leakage", leaky_features, leaky_accuracy)
+            leaky_model, leaky_accuracy = build_model(leaky_train, leaky_test, FEATURES + LEAKAGE_COLUMNS)
+            add_to_leaderboard(leaderboard, "logistic + leakage", FEATURES + LEAKAGE_COLUMNS, leaky_accuracy)
             """,
             stub="""
-            # split clean_df (which still contains the leakage columns)
             leaky_train, leaky_test = split_data(clean_df)
-
             # TODO: add LEAKAGE_COLUMNS to FEATURES
-            leaky_features = FEATURES
-            leaky_model, leaky_accuracy = build_model(leaky_train, leaky_test, leaky_features)
-            add_to_leaderboard(leaderboard, "logistic + leakage", leaky_features, leaky_accuracy)
+            leaky_model, leaky_accuracy = build_model(leaky_train, leaky_test, FEATURES)
+            add_to_leaderboard(leaderboard, "logistic + leakage", FEATURES, leaky_accuracy)
             """,
         ),
     ]
@@ -1697,164 +1439,65 @@ def credit_cells() -> list:
     cells += [md("# Part 5: Evaluation and the business cutoff")]
     cells += section(
         "Confusion matrix on the test set",
-        "Predict test probabilities and count the four confusion-matrix outcomes at cutoff `0.50`.",
+        "Predict test repayment chances and count the four bank outcomes at cutoff `0.50`.",
         [
-            '''
-            def business_confusion(
-                y_true: pd.Series,
-                probs: np.ndarray,
-                cutoff: float,
-            ) -> dict:
-                """Count the four confusion-matrix outcomes at one approval cutoff."""
-                approve = probs >= cutoff
-                repaid = y_true.to_numpy() == 1
-                good_approved = int((approve & repaid).sum())
-                wrong_approvals = int((approve & ~repaid).sum())
-                wrong_rejections = int((~approve & repaid).sum())
-                bad_declined = int((~approve & ~repaid).sum())
-                counts = {
-                    "good loans approved": good_approved,
-                    "wrong approvals (defaults)": wrong_approvals,
-                    "wrong rejections (good customers lost)": wrong_rejections,
-                    "bad loans declined": bad_declined,
-                }
-                return counts
-            ''',
             """
-            # predict repayment probabilities on the unseen test table
             test_probs = predict_repayment_probs(my_model, test_df)
-            y_test = test_df["repaid"]
-            print("First 5 predicted probabilities:", np.round(test_probs[:5], 3))
+            np.round(test_probs[:5], 3)
             """,
             """
-            # evaluate the confusion matrix at cutoff 0.50
-            counts_at_50 = business_confusion(y_test, test_probs, 0.50)
-            for outcome, count in counts_at_50.items():
-                print(f"{outcome}: {count:,}")
+            business_confusion(test_df["repaid"], test_probs, cutoff=0.50)
             """,
         ],
     )
     cells += section(
         "Expected profit across cutoffs",
-        "Convert decisions into dollars and pick the cutoff that maximizes expected profit.",
+        "Turn decisions into dollars and pick the cutoff that earns the most profit.",
         [
             """
-            # business profit assumptions and candidate cutoffs
-            PROFIT_ON_GOOD = 0.15
-            LOSS_ON_DEFAULT = 0.60
-            CUTOFFS = np.round(np.arange(0.05, 0.96, 0.05), 2)
-            loan_amounts = test_df["loan_amount"]
+            profits_df = profit_curve(test_df["repaid"], test_probs, test_df["loan_amount"], profit_on_good=0.15, loss_on_default=0.60)
+            profits_df
             """,
-            '''
-            def expected_profit(
-                y_true: pd.Series,
-                probs: np.ndarray,
-                amounts: pd.Series,
-                cutoff: float,
-                profit_on_good: float,
-                loss_on_default: float,
-            ) -> float:
-                """Calculate total profit in dollars at one approval cutoff."""
-                approve = probs >= cutoff
-                repaid = y_true.to_numpy() == 1
-                amount_values = amounts.to_numpy()
-                good_loans = approve & repaid
-                bad_loans = approve & ~repaid
-                gains = amount_values * profit_on_good * good_loans
-                losses = amount_values * loss_on_default * bad_loans
-                total_profit = float(gains.sum() - losses.sum())
-                return total_profit
-            ''',
-            '''
-            def profit_curve(profit_on_good: float, loss_on_default: float) -> pd.Series:
-                """Calculate expected profit in dollars for every candidate cutoff."""
-                profits = {}
-                for cutoff in CUTOFFS:
-                    profits[cutoff] = expected_profit(
-                        y_test,
-                        test_probs,
-                        loan_amounts,
-                        cutoff,
-                        profit_on_good,
-                        loss_on_default,
-                    )
-                return pd.Series(profits)
-
-
-            # compute profit across cutoffs
-            profits = profit_curve(PROFIT_ON_GOOD, LOSS_ON_DEFAULT)
-            best_cutoff = float(profits.idxmax())
-            approve_all_m = profits.iloc[0] / 1e6
-            best_profit_m = profits.max() / 1e6
-            print(f"Cutoff 0.05 (approve almost everyone): ${approve_all_m:.2f}m")
-            print(f"Best cutoff: {best_cutoff}, profit ${best_profit_m:.2f}m on the test set")
-            ''',
             """
-            # plot expected profit across cutoffs
-            plt.figure(figsize=(6, 3))
-            plt.plot(profits.index, profits.values / 1e6, color="#a51c30", marker="o")
-            plt.axvline(best_cutoff, color="black", linestyle="--")
-            plt.xlabel("Cutoff (minimum repayment probability)")
-            plt.ylabel("Profit ($m)")
-            plt.title("Expected profit by cutoff")
-            plt.grid(True, alpha=0.3)
-            plt.show()
-
-            my_cutoff = best_cutoff
+            my_cutoff = best_cutoff_from(profits_df)
+            """,
+            """
+            plot_chart(profits_df, x="cutoff", y="profit_m", chart_type="line", title="Expected bank profit by cutoff")
             """,
         ],
         fundamentals="""
-        | Loan outcome | Cash flow |
+        | Loan outcome | Bank cash flow |
         | :--- | :--- |
         | Repaid loan | `+15%` of loan amount |
-        | Defaulted loan | `-60%` of loan amount |
+        | Unpaid loan | `-60%` of loan amount |
         | Declined loan | `$0` |
         """,
         question=answer(
             """
-            - Recession: defaults now lose 80%.
+            - Recession: unpaid loans now lose 80%.
             - Does best cutoff rise or fall?
             """,
             """
-            profit_rate = 0.15
-            loss_rate = 0.80
-            new_profits = profit_curve(profit_rate, loss_rate)
-            my_cutoff = float(new_profits.idxmax())
-            best_profit_m = new_profits.max() / 1e6
-            print(f"My cutoff: {my_cutoff}, profit ${best_profit_m:.2f}m")
-            recession_counts = business_confusion(y_test, test_probs, my_cutoff)
-            for outcome, count in recession_counts.items():
-                print(f"{outcome}: {count:,}")
+            recession_profits = profit_curve(test_df["repaid"], test_probs, test_df["loan_amount"], profit_on_good=0.15, loss_on_default=0.80)
+            my_cutoff = best_cutoff_from(recession_profits)
+            business_confusion(test_df["repaid"], test_probs, cutoff=my_cutoff)
             """,
             """
-            - Output: `My cutoff: 0.85, profit $1.96m`.
-            - Cutoff moves **up** from `0.75` to `0.85` because defaults cost more.
+            - Output: `Best cutoff: 0.85 | Expected bank profit: $1.96m`.
+            - Cutoff moves **up** from `0.75` to `0.85` because unpaid loans cost more.
             """,
         ),
         tryit=TryIt(
             solution="""
-            profit_rate = 0.15
-            loss_rate = 0.80
-            new_profits = profit_curve(profit_rate, loss_rate)
-            my_cutoff = float(new_profits.idxmax())
-            best_profit_m = new_profits.max() / 1e6
-            print(f"My cutoff: {my_cutoff}, profit ${best_profit_m:.2f}m")
-            recession_counts = business_confusion(y_test, test_probs, my_cutoff)
-            for outcome, count in recession_counts.items():
-                print(f"{outcome}: {count:,}")
+            recession_profits = profit_curve(test_df["repaid"], test_probs, test_df["loan_amount"], profit_on_good=0.15, loss_on_default=0.80)
+            my_cutoff = best_cutoff_from(recession_profits)
+            business_confusion(test_df["repaid"], test_probs, cutoff=my_cutoff)
             """,
             stub="""
-            # TODO: change loss_rate from 0.60 to 0.80
-            profit_rate = 0.15
-            loss_rate = 0.60
-
-            new_profits = profit_curve(profit_rate, loss_rate)
-            my_cutoff = float(new_profits.idxmax())
-            best_profit_m = new_profits.max() / 1e6
-            print(f"My cutoff: {my_cutoff}, profit ${best_profit_m:.2f}m")
-            recession_counts = business_confusion(y_test, test_probs, my_cutoff)
-            for outcome, count in recession_counts.items():
-                print(f"{outcome}: {count:,}")
+            # TODO: change loss_on_default from 0.60 to 0.80
+            recession_profits = profit_curve(test_df["repaid"], test_probs, test_df["loan_amount"], profit_on_good=0.15, loss_on_default=0.60)
+            my_cutoff = best_cutoff_from(recession_profits)
+            business_confusion(test_df["repaid"], test_probs, cutoff=my_cutoff)
             """,
         ),
     )
@@ -1865,36 +1508,28 @@ def credit_cells() -> list:
         "Score the three applicants",
         "Score Asha, Ben, and Chris with `my_model` and `my_cutoff`.",
         [
-            GIVEN_APPLICANTS,
             """
-            # evaluate each sample applicant
-            for name, applicant in applicants.items():
-                result = score_applicant(my_model, applicant, my_cutoff)
-                prob = result["repayment_probability"]
-                decision = result["decision"]
-                print(f"{name}: {prob:.1%} -> {decision}")
-                for reason in result["reasons"]:
-                    print(f"    - {reason}")
+            score_applicants(my_model, SAMPLE_APPLICANTS, my_cutoff)
             """,
         ],
         fundamentals="""
         | Component | Behavior |
         | :--- | :--- |
-        | `score_applicant` | Returns probability, decision, and top 3 weight reasons |
-        | Policy rule | Automatically declines loans above `50%` of yearly income |
+        | `score_applicants` | Shows repayment chance, decision, and top 3 reasons |
+        | Bank rule | Automatically declines loans above `50%` of yearly income |
         """,
         question=answer(
             "- Do the model reasons match EDA?",
             "",
             """
             - Yes: high loan burden, renting, and past default pull scores down.
-            - Asha is approved, Chris is declined by model, Ben is declined by the 50% policy rule.
+            - Asha is approved, Chris is declined by model, Ben is declined by the 50% bank rule.
             """,
         ),
     )
     cells += section(
         "Launch your credit-approval system",
-        "Launch the interactive credit-approval system using `my_model` and `my_cutoff`.",
+        "Launch the live credit-approval app using `my_model` and `my_cutoff`.",
         [
             """
             launch_demo(model=my_model, cutoff=my_cutoff)
@@ -1907,11 +1542,11 @@ def credit_cells() -> list:
             """
             | Part | Outcome |
             | :--- | :--- |
-            | **1–2. Data & Cleaning** | Removed leakage, dropped invalid rows, capped extreme incomes |
-            | **3. EDA** | Verified risk drivers: past default, loan burden, income |
-            | **4. Modelling** | Built interpretable logistic regression (`0.811` ROC-AUC) |
-            | **5. Cutoff** | Picked profit-maximizing threshold (`0.75` normal, `0.85` recession) |
-            | **6. System** | Combined model, cutoff, and 50% policy rule into a live app |
+            | **1–2. Data & Cleaning** | Removed leakage, dropped invalid rows, capped very high incomes |
+            | **3. EDA** | Confirmed risk drivers: past default, loan burden, income |
+            | **4. Modelling** | Built an easy-to-explain logistic regression (`0.811` score) |
+            | **5. Cutoff** | Picked the highest-profit cutoff (`0.75` normal, `0.85` recession) |
+            | **6. System** | Combined model, cutoff, and 50% bank rule into a live app |
             """
         ),
     ]

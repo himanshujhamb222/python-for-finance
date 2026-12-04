@@ -114,22 +114,25 @@
 \begin{frame}{Quick Show of Hands}
   \begin{center}
   \onslide<1>{%
-    {\large How many of you want to become a \textbf{Data Scientist}?}\\[0.35em]
-    {\normalsize\textcolor{black!70}{The ``hottest job'' of the 21st century}}%
+    {\large How many of you want to become a \textbf{Data Scientist}?}%
+  }\\[0.35em]
+  \onslide<2>{%
+    {\textcolor{darkred!70!black}{The ``hottest job'' of the 21st century}}%
   }
 
-  \vspace{0.9cm}
-  \onslide<2>{%
-    \fcolorbox{darkred!85!black}{gray!20!white}{%
-      \setlength{\fboxsep}{8pt}%
-      {\normalsize\bfseries\textcolor{darkred}{You are in the right room.}}%
-    }%
-  }
+  % \vspace{0.9cm}
+  % \onslide<2>{%
+  %   \fcolorbox{darkred!85!black}{gray!20!white}{%
+  %     \setlength{\fboxsep}{8pt}%
+  %     {\normalsize\bfseries\textcolor{darkred}{You are in the right room.}}%
+  %   }%
+  % }
   \end{center}
 \end{frame}
 
 %==================================================================
-\begin{frame}{What Data Professionals Use}
+\begin{frame}[t]{What Data Professionals Use}
+  \vspace*{0pt plus 1filll}
   \begin{center}
   \begin{tikzpicture}[x=0.078cm, y=1cm]
     \fill[darkred] (0,2) rectangle (84,2.55);
@@ -142,11 +145,10 @@
     \node[anchor=west] at (42.2,1.27) {41\%};
     \node[anchor=west] at (22.2,0.27) {21\%};
   \end{tikzpicture}
-
-  \vspace{0.4cm}
-  {\small Share of data practitioners who use each language regularly.}\\[0.25cm]
-  {\scriptsize\color{black!70}Source: \href{https://www.kaggle.com/competitions/kaggle-survey-2022}{\textcolor{darkred}{\underline{Kaggle State of Data Science \& ML Survey (2022)}}} (23,997 respondents)}
+  % {\small Share of data practitioners who use each language regularly.}\\[0.25cm]
   \end{center}
+  \vspace{0pt plus 1filll}
+  \noindent{\fontsize{5}{6}\selectfont\color{black!70}* Data source: \href{https://www.kaggle.com/competitions/kaggle-survey-2022}{\textcolor{darkred}{\underline{Kaggle State of Data Science \& ML Survey (2022)}}} (23,997 respondents)}
 \end{frame}
 
 %==================================================================
@@ -158,23 +160,23 @@
     \toprule
     \textbf{Firm} & \textbf{System} & \textbf{Scale} \\
     \midrule
-    American Express &
-      \href{https://americanexpress.io/a-new-method-for-enhancing-neural-network-training/}{\textcolor{darkred}{Credit \& fraud ML}} &
-      800+ decision scientists \\
-    JPMorgan Chase &
-      \href{https://www.jpmorganchase.com/about/technology/blog/llmsuite-ab-award}{\textcolor{darkred}{LLM Suite}} &
-      GenAI for 200,000+ staff \\
-    Goldman Sachs &
-      \href{https://github.com/goldmansachs/gs-quant}{\textcolor{darkred}{GS Quant}} &
-      Pricing \& portfolio risk \\
-    Morgan Stanley &
-      \href{https://www.morganstanley.com/press-releases/ai-at-morgan-stanley-debrief-launch}{\textcolor{darkred}{AI Assistant}} &
-      100,000+ reports (98\% adoption) \\
+    \onslide<1>{American Express} &
+      \onslide<1>{\href{https://americanexpress.io/a-new-method-for-enhancing-neural-network-training/}{\textcolor{darkred}{Credit \& fraud ML}}} &
+      \onslide<1>{800+ decision scientists} \\
+    \onslide<2>{JPMorgan Chase} &
+      \onslide<2>{\href{https://www.jpmorganchase.com/about/technology/blog/llmsuite-ab-award}{\textcolor{darkred}{LLM Suite}}} &
+      \onslide<2>{GenAI for 200,000+ staff} \\
+    \onslide<3>{Goldman Sachs} &
+      \onslide<3>{\href{https://github.com/goldmansachs/gs-quant}{\textcolor{darkred}{GS Quant}}} &
+      \onslide<3>{Pricing \& portfolio risk} \\
+    \onslide<4>{Morgan Stanley} &
+      \onslide<4>{\href{https://www.morganstanley.com/press-releases/ai-at-morgan-stanley-debrief-launch}{\textcolor{darkred}{AI Assistant}}} &
+      \onslide<4>{100,000+ reports (98\% adoption)} \\
     \bottomrule
   \end{tabular}
 
   \vspace{0.45cm}
-  {\small \textbf{Python} powers risk, quant finance and AI across global finance.}
+  % \onslide<5>{{\small \textbf{Python} powers risk, quant finance and AI across global finance.}}
   \end{center}
 \end{frame}
 
@@ -198,8 +200,10 @@
 
   \pause
   \vspace{0.3cm}
-  {\textbf{Question:}} When someone applies, should the loan be \textbf{approved or not}?\\[0.25em]
-  {\small\color{black!70}A wrong approval loses money. A wrong rejection loses a good customer.}
+  % {\textbf{Question:}} When someone applies, should the loan be \textbf{approved or not}?\\[0.25em]
+  {\small\color{black!70}A wrong approval loses money.\\[0.25em]}
+  \vspace{0.2cm}
+  {\small\color{black!70}A wrong rejection loses a good customer.}
 \end{frame}
 
 %==================================================================

@@ -172,8 +172,7 @@ def _normalize_tx_df(df: pd.DataFrame) -> pd.DataFrame:
 
     out["description"] = out["description"].astype(str).str.strip()
     out = out[out["description"] != ""].reset_index(drop=True)
-    out.insert(0, "row_id", range(1, len(out) + 1))
-    return out[["row_id", "date", "description", "credit_inr", "debit_inr", "balance_inr"]]
+    return out[["date", "description", "credit_inr", "debit_inr", "balance_inr"]]
 
 
 def _parse_text_statement_to_df(text: str) -> pd.DataFrame:
@@ -239,24 +238,20 @@ def load_sample_bank_df(sample_name: str) -> pd.DataFrame:
 
 
 def build_tx_categorization_prompt(tx_df: pd.DataFrame) -> str:
-    """Build prompt asking Gemini ONLY for semantic labels (zero LLM math)."""
+    """Build a short prompt asking Gemini ONLY for semantic labels (zero LLM math)."""
     lines = []
     for _, row in tx_df.iterrows():
         direction = "CREDIT" if float(row["credit_inr"]) > 0 else "DEBIT"
-        lines.append(f'{int(row["row_id"])} | {direction} | {row["description"]}')
+        lines.append(f'{direction} | {row["description"]}')
     rows_block = "\n".join(lines)
     cats = ", ".join(TRANSACTION_CATEGORIES)
     flags = ", ".join(RISK_FLAGS)
     return (
-        "You are a fintech transaction enrichment engine (like Plaid Enrich / Perfios).\n"
-        "Classify EVERY transaction below. Do NOT sum or calculate any numbers.\n"
-        "Return ONLY valid JSON with key \"transactions\" containing a list of objects:\n"
-        "  \"row_id\": integer (exact row_id from input),\n"
-        f"  \"category\": string (strictly one of: {cats}),\n"
-        "  \"merchant\": string (short clean merchant or counterparty name),\n"
-        f"  \"risk_flag\": string (strictly one of: {flags}).\n\n"
-        "TRANSACTIONS:\n"
-        f"{rows_block}"
+        "Classify each bank transaction in the exact same order. Do not calculate numbers.\n"
+        'Return JSON only: {"transactions": [{"category", "merchant", "risk_flag"}]}\n'
+        f"Categories: {cats}\n"
+        f"Risk flags: {flags}\n\n"
+        f"Transactions:\n{rows_block}"
     )
 
 
@@ -324,7 +319,6 @@ def offline_tx_categorization(tx_df: pd.DataFrame) -> dict[str, Any]:
 
         labeled.append(
             {
-                "row_id": int(row["row_id"]),
                 "category": cat,
                 "merchant": merchant,
                 "risk_flag": flag,
@@ -337,17 +331,23 @@ def analyze_categorized_transactions(
     tx_df: pd.DataFrame,
     llm_payload: dict[str, Any],
 ) -> dict[str, Any]:
-    """Merge LLM semantic labels onto exact DataFrame and run deterministic Pandas math."""
+    """Align LLM semantic labels onto exact DataFrame and run deterministic Pandas math."""
     labels_list = llm_payload.get("transactions", [])
     labels_df = pd.DataFrame(labels_list)
-    if labels_df.empty or "row_id" not in labels_df.columns:
+    if labels_df.empty:
         raise ValueError("LLM JSON missing 'transactions' list.")
 
-    merged = tx_df.merge(
-        labels_df[["row_id", "category", "merchant", "risk_flag"]],
-        on="row_id",
-        how="left",
+    for col in ("category", "merchant", "risk_flag"):
+        if col not in labels_df.columns:
+            labels_df[col] = None
+
+    base = tx_df.reset_index(drop=True)
+    aligned_labels = (
+        labels_df[["category", "merchant", "risk_flag"]]
+        .reset_index(drop=True)
+        .reindex(range(len(base)))
     )
+    merged = pd.concat([base, aligned_labels], axis=1)
     merged["category"] = merged["category"].fillna("Other")
     merged["merchant"] = merged["merchant"].fillna("Unknown")
     merged["risk_flag"] = merged["risk_flag"].fillna("NONE")
@@ -410,6 +410,9 @@ def analyze_categorized_transactions(
 # ---------------------------------------------------------------------------
 # Tab 3 — Use Case 2: Receipt Photo & Screenshot Policy Auditor (Ramp / Brex)
 # ---------------------------------------------------------------------------
+DEFAULT_RECEIPT_BUDGET_LIMIT: float = 5_000.0
+RECEIPT_MATH_TOLERANCE_INR: float = 2.0
+
 SAMPLE_RECEIPT_META: list[dict[str, str]] = [
     {
         "file_name": "01_punjabi_angithi_gst_bill.png",
@@ -440,7 +443,6 @@ _OFFLINE_RECEIPT_EXTRACTIONS: dict[str, dict[str, Any]] = {
         "has_gstin": True,
         "category": "Food & Dining",
         "non_reimbursable_items": [],
-        "policy_note": "Valid GST restaurant invoice.",
     },
     "02_grand_meridian_hotel_folio.png": {
         "merchant": "Grand Meridian Hotels",
@@ -452,7 +454,6 @@ _OFFLINE_RECEIPT_EXTRACTIONS: dict[str, dict[str, Any]] = {
         "has_gstin": True,
         "category": "Hotel & Events",
         "non_reimbursable_items": ["Mini-Bar & Cocktails (Rs 4,150)"],
-        "policy_note": "Alcohol line violates policy.",
     },
     "03_upi_cab_screenshot.png": {
         "merchant": "Rajesh Kumar Cab",
@@ -464,7 +465,6 @@ _OFFLINE_RECEIPT_EXTRACTIONS: dict[str, dict[str, Any]] = {
         "has_gstin": False,
         "category": "Travel & Cab",
         "non_reimbursable_items": [],
-        "policy_note": "Informal UPI screenshot; no GSTIN.",
     },
     "04_punjabi_angithi_reupload.png": {
         "merchant": "Punjabi Angithi",
@@ -476,7 +476,6 @@ _OFFLINE_RECEIPT_EXTRACTIONS: dict[str, dict[str, Any]] = {
         "has_gstin": True,
         "category": "Food & Dining",
         "non_reimbursable_items": [],
-        "policy_note": "Rescanned copy of bill PA-88412.",
     },
 }
 
@@ -499,24 +498,18 @@ def load_sample_receipts() -> list[dict[str, Any]]:
 
 
 def build_receipt_vision_prompt() -> str:
+    """Build the Vision extraction prompt matching the audit table columns."""
     return (
-        "You are a corporate expense policy auditor (like Ramp or Brex).\n"
-        "Inspect this receipt photo or payment screenshot carefully.\n"
-        "Return ONLY valid JSON with these 10 keys:\n"
-        "  \"merchant\": string (clean vendor name),\n"
-        "  \"bill_id\": string (invoice, folio, or UPI ref ID),\n"
-        "  \"date\": string (YYYY-MM-DD),\n"
-        "  \"subtotal_inr\": number (pre-tax subtotal, or total if no tax),\n"
-        "  \"tax_inr\": number (GST/tax amount, 0 if none),\n"
-        "  \"total_inr\": number (grand total paid),\n"
-        "  \"has_gstin\": boolean (true only if a GSTIN or valid tax invoice is shown),\n"
-        "  \"category\": string (Food & Dining, Travel & Cab, Hotel & Events, Software & Tools, Other),\n"
-        "  \"non_reimbursable_items\": list of strings (alcohol, mini-bar, tobacco, personal items; [] if none),\n"
-        "  \"policy_note\": string (max 6 words summarizing compliance)."
+        "Extract receipt fields from this image and return JSON only:\n"
+        '{"merchant", "bill_id", "date" (YYYY-MM-DD), "subtotal_inr", "tax_inr", "total_inr", '
+        '"has_gstin" (bool), "category", "non_reimbursable_items" (list)}\n'
+        "Categories: Food & Dining, Travel & Cab, Hotel & Events, Software & Tools, Other.\n"
+        "List alcohol, mini-bar, tobacco, or personal items in non_reimbursable_items ([] if none)."
     )
 
 
 def offline_receipt_vision_extraction(file_name: str) -> dict[str, Any]:
+    """Return deterministic offline receipt extraction matching the Vision JSON schema."""
     if file_name in _OFFLINE_RECEIPT_EXTRACTIONS:
         return dict(_OFFLINE_RECEIPT_EXTRACTIONS[file_name])
     return {
@@ -529,13 +522,27 @@ def offline_receipt_vision_extraction(file_name: str) -> dict[str, Any]:
         "has_gstin": True,
         "category": "Other",
         "non_reimbursable_items": [],
-        "policy_note": "Offline sample fallback used.",
     }
+
+
+def _coerce_items_list(value: Any) -> list[str]:
+    """Convert raw non_reimbursable_items values into a clean list of strings."""
+    if isinstance(value, list):
+        return [str(item).strip() for item in value if str(item).strip()]
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return []
+    text = str(value).strip()
+    return [text] if text else []
+
+
+def _format_items_list(items: list[str]) -> str:
+    """Format a list of non-reimbursable items for tabular display."""
+    return ", ".join(items) if items else "None"
 
 
 def audit_receipt_records(
     records: list[dict[str, Any]],
-    budget_limit: float = 15_000.0,
+    budget_limit: float = DEFAULT_RECEIPT_BUDGET_LIMIT,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Apply deterministic Pandas expense audit rules on Vision-extracted receipt records."""
     raw_df = pd.DataFrame(records).copy()
@@ -544,20 +551,39 @@ def audit_receipt_records(
         return raw_df, raw_df, empty_cat
 
     df = raw_df.copy()
+    default_values: dict[str, Any] = {
+        "file_name": "",
+        "merchant": "Unknown",
+        "bill_id": "",
+        "date": "",
+        "category": "Other",
+        "subtotal_inr": 0.0,
+        "tax_inr": 0.0,
+        "total_inr": 0.0,
+        "has_gstin": False,
+        "non_reimbursable_items": None,
+    }
+    for col, fallback in default_values.items():
+        if col not in df.columns:
+            df[col] = fallback
+
     for col in ("subtotal_inr", "tax_inr", "total_inr"):
-        df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0.0)
-    df["has_gstin"] = df["has_gstin"].astype(bool)
-    df["non_reimbursable_items"] = df["non_reimbursable_items"].apply(
-        lambda v: v if isinstance(v, list) else ([str(v)] if v else [])
-    )
+        numeric_col = pd.to_numeric(df[col], errors="coerce")
+        df[col] = numeric_col.fillna(0.0)
 
-    df["_merchant_key"] = df["merchant"].astype(str).str.strip().str.lower()
-    df["_id_key"] = df["bill_id"].astype(str).str.strip().str.upper()
+    df["has_gstin"] = df["has_gstin"].fillna(False).astype(bool)
+    parsed_items = df["non_reimbursable_items"].apply(_coerce_items_list)
 
-    df["math_ok"] = ((df["subtotal_inr"] + df["tax_inr"]) - df["total_inr"]).abs() <= 2.0
+    merchant_text = df["merchant"].astype(str)
+    df["_merchant_key"] = merchant_text.str.strip().str.lower()
+    bill_id_text = df["bill_id"].astype(str)
+    df["_id_key"] = bill_id_text.str.strip().str.upper()
+
+    bill_diff = (df["subtotal_inr"] + df["tax_inr"]) - df["total_inr"]
+    df["math_ok"] = bill_diff.abs() <= RECEIPT_MATH_TOLERANCE_INR
     df["is_duplicate"] = df.duplicated(subset=["_merchant_key", "_id_key"], keep="first")
     df["over_budget"] = df["total_inr"] > budget_limit
-    df["has_blocked_item"] = df["non_reimbursable_items"].apply(lambda items: len(items) > 0)
+    df["has_blocked_item"] = parsed_items.apply(len) > 0
 
     statuses: list[str] = []
     for _, row in df.iterrows():
@@ -575,139 +601,125 @@ def audit_receipt_records(
         statuses.append(" | ".join(flags) if flags else "APPROVED")
 
     df["audit_status"] = statuses
-    df["blocked_items"] = df["non_reimbursable_items"].apply(
-        lambda items: ", ".join(items) if items else "None"
-    )
+    df["non_reimbursable_items"] = parsed_items.apply(_format_items_list)
 
     unique_df = df[~df["is_duplicate"]]
-    category_summary = (
-        unique_df.groupby("category", as_index=False)
-        .agg(unique_spend_inr=("total_inr", "sum"), bill_count=("bill_id", "count"))
-        .sort_values("unique_spend_inr", ascending=False)
-        .reset_index(drop=True)
-    )
+    grouped = unique_df.groupby("category", as_index=False)
+    aggregated = grouped.agg(unique_spend_inr=("total_inr", "sum"), bill_count=("bill_id", "count"))
+    sorted_summary = aggregated.sort_values("unique_spend_inr", ascending=False)
+    category_summary = sorted_summary.reset_index(drop=True)
 
     audit_cols = [
         "file_name",
         "merchant",
         "bill_id",
+        "date",
         "category",
+        "subtotal_inr",
+        "tax_inr",
         "total_inr",
         "has_gstin",
+        "non_reimbursable_items",
         "math_ok",
-        "blocked_items",
         "audit_status",
     ]
     return raw_df, df[audit_cols].copy(), category_summary
 
 
 # ---------------------------------------------------------------------------
-# Tab 4 — Use Case 3: Earnings & Filing Signal Extractor (AlphaSense / Hebbia)
+# Tab 4 — Use Case 3: Earnings & Filing Signal Extractor (Plain English)
 # ---------------------------------------------------------------------------
 SAMPLE_EARNINGS_SOURCES: dict[str, str] = {
-    "TCS Q2 FY27 — Steady Margins & Order Book": (
-        "Synthetic classroom excerpt modeled on a typical TCS quarterly earnings "
-        "press release (illustrative figures, not an official NSE/BSE filing)."
+    "FreshMart Retail — Q2 Results (Above Expectations)": (
+        "Simple classroom sample for a fictional retail chain (FreshMart Retail)."
     ),
-    "Apex MicroFin NBFC Q2 FY27 — Margin & Asset Stress": (
-        "Synthetic classroom excerpt for a fictional Indian NBFC (Apex MicroFinance Ltd), "
-        "modeled on typical microfinance quarterly results and management concalls."
+    "QuickLoan Finance — Q2 Results (Below Expectations)": (
+        "Simple classroom sample for a fictional lender (QuickLoan Finance)."
     ),
 }
 
 SAMPLE_EARNINGS_FILINGS: dict[str, str] = {
-    "TCS Q2 FY27 — Steady Margins & Order Book": """\
-TATA CONSULTANCY SERVICES — Q2 FY27 EARNINGS PRESS RELEASE (EXCERPT)
-Revenue grew 6.4% YoY in constant currency to Rs 66,420 crore.
-Operating margin expanded 40 bps sequentially to 24.8% despite annual wage hikes.
-Total Contract Value (TCV) stood strong at $9.8 billion, led by BFSI cloud modernization.
-CEO Commentary: "Client decision cycles in North America BFSI have stabilized, and AI-led
-data modernization pipelines are converting faster into multi-year engagements."
-CFO Commentary: "We maintain our full-year aspirational operating margin band of 26%-28%
-while continuing disciplined subcontractor optimization."
-Key Caution Note: "Discretionary retail spending in Europe remains soft, and elevated onsite
-visa compliance costs may create a 30 bps margin headwind in Q3."
+    "FreshMart Retail — Q2 Results (Above Expectations)": """\
+FRESHMART RETAIL — Q2 QUARTERLY RESULTS UPDATE
+Sales grew 14% to Rs 1,200 crore, beating our Rs 1,120 crore target.
+Profit rose 18% to Rs 165 crore as store costs stayed under control.
+We opened 22 new stores across smaller cities with strong customer visits.
+CEO Note: "Customer demand is stronger than we expected, and we are ahead of our yearly sales plan."
+CFO Note: "Profit margins improved, so we expect full-year profit to finish above expectations."
+Caution Note: "Delivery fuel prices rose recently, which may slightly raise transport costs next quarter."
 """,
-    "Apex MicroFin NBFC Q2 FY27 — Margin & Asset Stress": """\
-APEX MICROFINANCE LTD — Q2 FY27 QUARTERLY UPDATE & MANAGEMENT CALL (EXCERPT)
-Net Interest Income rose 9% YoY, but Net Profit fell 22% YoY due to elevated credit costs.
-Gross NPA increased sharply from 2.1% to 3.8% as borrower over-leveraging hit rural collections.
-Credit cost guidance for FY27 is revised upward from 2.2% to 3.5%-4.0%.
-MD Commentary: "Field collection efficiency slipped in three northern states due to extreme heat
-and overlapping loans from multiple lenders; we are tightening new disbursements immediately."
-CFO Commentary: "Following RBI risk-weight tightening on unsecured lending, our incremental bank
-borrowing cost increased by 65 bps, compressing Net Interest Margin to 9.4%."
-Management withdrew its earlier 25% AUM growth target and now expects 10%-12% growth for FY27.
+    "QuickLoan Finance — Q2 Results (Below Expectations)": """\
+QUICKLOAN FINANCE — Q2 QUARTERLY RESULTS UPDATE
+Sales grew only 3% to Rs 410 crore, missing our Rs 460 crore target.
+Profit fell 25% to Rs 38 crore because more borrowers paid their loans late.
+Late loan repayments doubled from 2% to 4% of total loans in small towns.
+CEO Note: "Repayments slowed in three states, so we are pausing new loans until collections improve."
+CFO Note: "Our bank borrowing costs went up, so full-year profit will be below expectations."
 """,
 }
 
 _OFFLINE_EARNINGS_EXTRACTIONS: dict[str, dict[str, Any]] = {
-    "TCS Q2 FY27 — Steady Margins & Order Book": {
-        "company": "Tata Consultancy Services",
-        "quarter": "Q2 FY27",
-        "management_tone": "Bullish",
-        "tone_score": 0.65,
-        "guidance_direction": "Maintained",
-        "headline_take": "Strong BFSI deals; steady margins.",
-        "key_drivers": [
+    "FreshMart Retail — Q2 Results (Above Expectations)": {
+        "company": "FreshMart Retail",
+        "quarter": "Q2",
+        "management_tone": "Positive",
+        "tone_score": 0.75,
+        "vs_expectations": "Above Expectations",
+        "headline_take": "Sales and profit beat targets.",
+        "key_positives": [
             {
-                "driver": "Strong $9.8B order book in BFSI",
-                "quote": "Total Contract Value (TCV) stood strong at $9.8 billion, led by BFSI cloud modernization.",
+                "point": "Sales beat target by Rs 80 crore",
+                "quote": "Sales grew 14% to Rs 1,200 crore, beating our Rs 1,120 crore target.",
             },
             {
-                "driver": "AI pipelines converting faster",
-                "quote": "AI-led data modernization pipelines are converting faster into multi-year engagements.",
+                "point": "Profit rose 18% with steady costs",
+                "quote": "Profit rose 18% to Rs 165 crore as store costs stayed under control.",
             },
             {
-                "driver": "Margin expanded despite wage hikes",
-                "quote": "Operating margin expanded 40 bps sequentially to 24.8% despite annual wage hikes.",
+                "point": "Demand is stronger than expected",
+                "quote": "Customer demand is stronger than we expected, and we are ahead of our yearly sales plan.",
             },
         ],
-        "hidden_risks": [
+        "warning_signs": [
             {
-                "risk": "Soft European retail discretionary spend",
-                "severity": "Medium",
-                "quote": "Discretionary retail spending in Europe remains soft",
-            },
-            {
-                "risk": "Onsite visa cost headwind in Q3",
+                "risk": "Higher fuel prices may raise delivery costs",
                 "severity": "Low",
-                "quote": "elevated onsite visa compliance costs may create a 30 bps margin headwind in Q3.",
+                "quote": "Delivery fuel prices rose recently, which may slightly raise transport costs next quarter.",
             },
         ],
     },
-    "Apex MicroFin NBFC Q2 FY27 — Margin & Asset Stress": {
-        "company": "Apex MicroFinance Ltd",
-        "quarter": "Q2 FY27",
-        "management_tone": "Defensive",
+    "QuickLoan Finance — Q2 Results (Below Expectations)": {
+        "company": "QuickLoan Finance",
+        "quarter": "Q2",
+        "management_tone": "Negative",
         "tone_score": -0.75,
-        "guidance_direction": "Cut",
-        "headline_take": "GNPA spiked; AUM growth guidance slashed.",
-        "key_drivers": [
+        "vs_expectations": "Below Expectations",
+        "headline_take": "Missed sales target; late loans doubled.",
+        "key_positives": [
             {
-                "driver": "Top-line NII still grew 9% YoY",
-                "quote": "Net Interest Income rose 9% YoY, but Net Profit fell 22% YoY due to elevated credit costs.",
+                "point": "Sales still grew 3% overall",
+                "quote": "Sales grew only 3% to Rs 410 crore, missing our Rs 460 crore target.",
             },
             {
-                "driver": "Tightening new loan underwriting",
-                "quote": "we are tightening new disbursements immediately.",
+                "point": "Pausing new loans to protect quality",
+                "quote": "Repayments slowed in three states, so we are pausing new loans until collections improve.",
             },
         ],
-        "hidden_risks": [
+        "warning_signs": [
             {
-                "risk": "Sharp GNPA jump from over-leveraging",
+                "risk": "Late loan repayments doubled to 4%",
                 "severity": "High",
-                "quote": "Gross NPA increased sharply from 2.1% to 3.8% as borrower over-leveraging hit rural collections.",
+                "quote": "Late loan repayments doubled from 2% to 4% of total loans in small towns.",
             },
             {
-                "risk": "RBI risk-weight rule raised borrowing cost",
+                "risk": "Profit fell 25% due to late repayments",
                 "severity": "High",
-                "quote": "Following RBI risk-weight tightening on unsecured lending, our incremental bank borrowing cost increased by 65 bps",
+                "quote": "Profit fell 25% to Rs 38 crore because more borrowers paid their loans late.",
             },
             {
-                "risk": "AUM growth target cut in half",
+                "risk": "Higher borrowing costs lowered yearly profit outlook",
                 "severity": "High",
-                "quote": "Management withdrew its earlier 25% AUM growth target and now expects 10%-12% growth for FY27.",
+                "quote": "Our bank borrowing costs went up, so full-year profit will be below expectations.",
             },
         ],
     },
@@ -729,80 +741,90 @@ def extract_text_from_pdf_or_txt(file_name: str, file_bytes: bytes, max_chars: i
 
 
 def build_earnings_signal_prompt(filing_text: str | None = None) -> str:
+    """Build the earnings extraction prompt requiring verbatim contiguous quotes."""
     base = (
-        "You are an institutional equity research analyst (like AlphaSense / Hebbia).\n"
-        "Extract management sentiment, guidance shifts, and hidden risks.\n"
-        "Every quote MUST be copied verbatim from the source.\n"
-        "Return ONLY valid JSON with these 8 keys:\n"
-        "  \"company\": string,\n"
-        "  \"quarter\": string,\n"
-        "  \"management_tone\": string (Bullish, Cautious, or Defensive),\n"
-        "  \"tone_score\": number (between -1.0 and +1.0),\n"
-        "  \"guidance_direction\": string (Raised, Maintained, Cut, or Not Given),\n"
-        "  \"headline_take\": string (max 7 words),\n"
-        "  \"key_drivers\": list of {\"driver\": string, \"quote\": string},\n"
-        "  \"hidden_risks\": list of {\"risk\": string, \"severity\": \"High\"|\"Medium\"|\"Low\", \"quote\": string}.\n"
+        "Read this company results update and return JSON only:\n"
+        '{"company", "quarter", "management_tone" (Positive|Mixed|Negative), '
+        '"tone_score" (-1.0 to 1.0), '
+        '"vs_expectations" (Above Expectations|In Line|Below Expectations|Unclear), '
+        '"headline_take" (<=7 words), '
+        '"key_positives": [{"point", "quote"}], '
+        '"warning_signs": [{"risk", "severity" (High|Medium|Low), "quote"}]}\n'
+        "Use simple language. Every quote must be one exact contiguous substring copied word-for-word "
+        "from the source (no paraphrasing, stitching, or ellipses)."
     )
     if filing_text:
-        return f"{base}\nEARNINGS FILING:\n{filing_text}"
-    return base + "\nRead the attached filing screenshot carefully."
+        return f"{base}\n\nRESULTS UPDATE:\n{filing_text}"
+    return base + "\nRead the attached image carefully."
 
 
 def offline_earnings_extraction(sample_name: str | None = None, filing_text: str = "") -> dict[str, Any]:
     if sample_name and sample_name in _OFFLINE_EARNINGS_EXTRACTIONS:
         return dict(_OFFLINE_EARNINGS_EXTRACTIONS[sample_name])
     lower = filing_text.lower()
-    if "npa" in lower or "microfin" in lower or "withdrew" in lower:
-        return dict(_OFFLINE_EARNINGS_EXTRACTIONS["Apex MicroFin NBFC Q2 FY27 — Margin & Asset Stress"])
-    return dict(_OFFLINE_EARNINGS_EXTRACTIONS["TCS Q2 FY27 — Steady Margins & Order Book"])
+    if any(k in lower for k in ("missing", "below expectations", "late loan", "quickloan", "fell 25%")):
+        return dict(_OFFLINE_EARNINGS_EXTRACTIONS["QuickLoan Finance — Q2 Results (Below Expectations)"])
+    return dict(_OFFLINE_EARNINGS_EXTRACTIONS["FreshMart Retail — Q2 Results (Above Expectations)"])
+
+
+def _normalize_quote_text(text: str) -> str:
+    """Normalize whitespace, case, and smart quotes without altering word order."""
+    normalized = text.replace("\u201c", '"').replace("\u201d", '"')
+    normalized = normalized.replace("\u2018", "'").replace("\u2019", "'")
+    collapsed = re.sub(r"\s+", " ", normalized)
+    return collapsed.strip().lower()
 
 
 def verify_earnings_citations(
     extracted: dict[str, Any],
     source_text: str | None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]:
-    """Deterministically verify whether LLM quotes actually exist in the source text."""
-    norm_source = re.sub(r"\s+", " ", (source_text or "")).lower()
+    """Deterministically verify that every LLM quote is an exact substring of the source text."""
+    norm_source = _normalize_quote_text(source_text or "")
 
     def _check_quote(quote: str) -> str:
         if not source_text:
             return "Image Source"
-        q_norm = re.sub(r"\s+", " ", str(quote)).strip().lower()
+        q_norm = _normalize_quote_text(str(quote)).strip("\"'")
         if not q_norm:
             return "Missing Quote"
         if q_norm in norm_source:
             return "Verified"
         words = [w for w in re.findall(r"[a-z0-9.%]+", q_norm) if len(w) > 3]
-        if words and sum(1 for w in words if w in norm_source) / len(words) >= 0.75:
-            return "Verified"
-        return "Check Source"
+        if words:
+            matched_words = sum(1 for w in words if w in norm_source)
+            if matched_words / len(words) >= 0.75:
+                return "Not Exact (Words Only)"
+        return "Not Found"
 
-    driver_rows = []
-    for item in extracted.get("key_drivers", []):
+    pos_items = extracted.get("key_positives") or extracted.get("key_drivers") or []
+    positive_rows = []
+    for item in pos_items:
         q = str(item.get("quote", ""))
-        driver_rows.append(
+        positive_rows.append(
             {
-                "Driver": str(item.get("driver", "")),
-                "Verbatim Quote": q,
-                "Grounding": _check_quote(q),
+                "Positive Point": str(item.get("point") or item.get("driver") or ""),
+                "Exact Quote": q,
+                "Quote Check": _check_quote(q),
             }
         )
 
+    warn_items = extracted.get("warning_signs") or extracted.get("hidden_risks") or []
     risk_rows = []
-    for item in extracted.get("hidden_risks", []):
+    for item in warn_items:
         q = str(item.get("quote", ""))
         risk_rows.append(
             {
-                "Hidden Risk": str(item.get("risk", "")),
-                "Severity": str(item.get("severity", "Medium")),
-                "Verbatim Quote": q,
-                "Grounding": _check_quote(q),
+                "Warning Sign": str(item.get("risk", "")),
+                "Risk Level": str(item.get("severity", "Medium")),
+                "Exact Quote": q,
+                "Quote Check": _check_quote(q),
             }
         )
 
-    drivers_df = pd.DataFrame(driver_rows)
+    drivers_df = pd.DataFrame(positive_rows)
     risks_df = pd.DataFrame(risk_rows)
-    all_checks = [r["Grounding"] for r in driver_rows] + [r["Grounding"] for r in risk_rows]
+    all_checks = [r["Quote Check"] for r in positive_rows] + [r["Quote Check"] for r in risk_rows]
     stats = {
         "total_quotes": len(all_checks),
         "verified_quotes": sum(1 for s in all_checks if s == "Verified"),

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
@@ -22,8 +23,43 @@ RANDOM_STATE = 42
 TEST_SIZE = 0.2
 TREE_MAX_DEPTH = 5
 POLICY_MAX_LOAN_PCT_INCOME = 0.5
-MAX_EMPLOYMENT_GAP_YEARS = 14
+MIN_WORKING_START_AGE = 14
 DEFAULT_TOP_N = 3
+CHART_COLOR = "#a51c30"
+PIE_COLORS = ["#1b7a3a", "#a51c30", "#2b5c8f", "#d9822b", "#6c757d"]
+DEFAULT_CUTOFFS = np.round(np.arange(0.05, 0.96, 0.05), 2)
+DEFAULT_PROFIT_ON_GOOD = 0.15
+DEFAULT_LOSS_ON_DEFAULT = 0.60
+
+SAMPLE_APPLICANTS = {
+    "Asha": {
+        "yearly_income": 60_000,
+        "loan_amount": 8_000,
+        "age": 34,
+        "home_ownership": "mortgage",
+        "loan_purpose": "home_improvement",
+        "employment_years": 8,
+        "past_default": "N",
+    },
+    "Ben": {
+        "yearly_income": 25_000,
+        "loan_amount": 15_000,
+        "age": 23,
+        "home_ownership": "rent",
+        "loan_purpose": "personal",
+        "employment_years": 1,
+        "past_default": "N",
+    },
+    "Chris": {
+        "yearly_income": 30_000,
+        "loan_amount": 10_000,
+        "age": 26,
+        "home_ownership": "rent",
+        "loan_purpose": "debt_consolidation",
+        "employment_years": 1,
+        "past_default": "Y",
+    },
+}
 
 NUMERIC_COLUMNS = [
     "age",
@@ -74,7 +110,7 @@ def load_applications(csv_path: Path = DATA_PATH) -> pd.DataFrame:
 def reference_clean(df: pd.DataFrame) -> pd.DataFrame:
     """Drop duplicate rows and impossible employment lengths for the preview model."""
     deduped = df.drop_duplicates()
-    max_employment = deduped["age"] - MAX_EMPLOYMENT_GAP_YEARS
+    max_employment = deduped["age"] - MIN_WORKING_START_AGE
     impossible = deduped["employment_years"] > max_employment
     cleaned = deduped[~impossible]
     result = cleaned.reset_index(drop=True)
@@ -350,6 +386,279 @@ def score_applicant(
     return result
 
 
+def count_outcomes(df: pd.DataFrame) -> pd.DataFrame:
+    """Count repaid and defaulted loans with percentage shares."""
+    counts = df[TARGET].value_counts()
+    repaid_count = int(counts.get(1, 0))
+    default_count = int(counts.get(0, 0))
+    total = max(repaid_count + default_count, 1)
+    rows = [
+        {
+            "outcome": "Repaid (1)",
+            "count": repaid_count,
+            "share_pct": round(100.0 * repaid_count / total, 1),
+        },
+        {
+            "outcome": "Defaulted (0)",
+            "count": default_count,
+            "share_pct": round(100.0 * default_count / total, 1),
+        },
+    ]
+    result = pd.DataFrame(rows)
+    return result
+
+
+def repayment_rate_by(
+    df: pd.DataFrame,
+    column: str,
+    sort: bool = False,
+) -> pd.DataFrame:
+    """Calculate the repayment rate for each group in a column."""
+    grouped = df.groupby(column, observed=True)
+    rates = grouped[TARGET].mean()
+    rounded_rates = rates.round(3)
+    table = rounded_rates.reset_index()
+    table.columns = [column, "repayment_rate"]
+    if sort:
+        table = table.sort_values("repayment_rate")
+        table = table.reset_index(drop=True)
+    return table
+
+
+def default_rate_by(df: pd.DataFrame, column: str) -> pd.DataFrame:
+    """Calculate the default rate for each group in a column."""
+    grouped = df.groupby(column, observed=True)
+    repaid_rates = grouped[TARGET].mean()
+    default_rates = 1.0 - repaid_rates
+    rounded_rates = default_rates.round(2)
+    table = rounded_rates.reset_index()
+    table.columns = [column, "default_rate"]
+    return table
+
+
+def _string_labels(series: pd.Series) -> list[str]:
+    """Convert a pandas Series into plain string labels for plotting."""
+    labels = []
+    for item in series:
+        labels.append(str(item))
+    return labels
+
+
+def _draw_horizontal_bars(
+    df: pd.DataFrame,
+    x: str,
+    y: str,
+    title: str,
+    xlabel: str,
+) -> None:
+    """Draw a sorted horizontal bar chart for signed or wide-label values."""
+    ordered = df.sort_values(y)
+    labels = _string_labels(ordered[x])
+    values = ordered[y].to_numpy()
+    height = max(3.0, 0.35 * len(labels) + 1.0)
+    plt.figure(figsize=(7, height))
+    plt.barh(labels, values, color=CHART_COLOR)
+    if float(np.min(values)) < 0:
+        plt.axvline(0, color="black", linewidth=1)
+    plt.xlabel(xlabel)
+    plt.title(title)
+    plt.tight_layout()
+    plt.show()
+
+
+def plot_chart(
+    df: pd.DataFrame,
+    x: str,
+    y: str,
+    chart_type: str = "bar",
+    title: str = "",
+    xlabel: str | None = None,
+    ylabel: str | None = None,
+) -> None:
+    """Plot two DataFrame columns as a bar, line, or pie chart."""
+    kind = chart_type.lower().strip()
+    if x not in df.columns or y not in df.columns:
+        raise ValueError(f"Columns '{x}' and '{y}' must exist in the DataFrame.")
+    x_label = xlabel if xlabel is not None else x
+    y_label = ylabel if ylabel is not None else y
+    chart_title = title if title else f"{y} by {x}"
+    y_values = df[y].to_numpy(dtype=float)
+    min_y = float(np.min(y_values))
+    max_y = float(np.max(y_values))
+    if kind == "barh" or (kind == "bar" and min_y < 0):
+        _draw_horizontal_bars(df, x, y, chart_title, y_label)
+        return
+    labels = _string_labels(df[x])
+    if kind == "bar":
+        plt.figure(figsize=(6, 3.5))
+        plt.bar(labels, y_values, color=CHART_COLOR)
+        if min_y >= 0 and max_y <= 1.0:
+            plt.ylim(0, 1)
+        longest = max(len(label) for label in labels)
+        if longest > 10 or len(labels) >= 5:
+            plt.xticks(rotation=25, ha="right")
+        plt.xlabel(x_label)
+        plt.ylabel(y_label)
+        plt.title(chart_title)
+        plt.tight_layout()
+        plt.show()
+        return
+    if kind == "line":
+        plt.figure(figsize=(6, 3.5))
+        if pd.api.types.is_numeric_dtype(df[x]):
+            x_values = df[x].to_numpy()
+        else:
+            x_values = labels
+        plt.plot(x_values, y_values, color=CHART_COLOR, marker="o", linewidth=2)
+        if min_y >= 0 and max_y <= 1.0:
+            plt.ylim(0, 1)
+        plt.xlabel(x_label)
+        plt.ylabel(y_label)
+        plt.title(chart_title)
+        plt.grid(True, alpha=0.3)
+        plt.tight_layout()
+        plt.show()
+        return
+    if kind == "pie":
+        plt.figure(figsize=(5, 4))
+        colors = PIE_COLORS[: len(labels)]
+        plt.pie(
+            y_values,
+            labels=labels,
+            autopct="%1.1f%%",
+            startangle=90,
+            colors=colors,
+        )
+        plt.axis("equal")
+        plt.title(chart_title)
+        plt.tight_layout()
+        plt.show()
+        return
+    raise ValueError("chart_type must be 'bar', 'line', or 'pie'")
+
+
+def add_to_leaderboard(
+    board: list,
+    model_type: str,
+    features: list[str],
+    accuracy: float,
+) -> pd.DataFrame:
+    """Record one model run and return the leaderboard sorted by Accuracy (ROC-AUC)."""
+    feature_text = ", ".join(features)
+    row = {
+        "model": model_type,
+        "features": feature_text,
+        "n_features": len(features),
+        "accuracy (ROC-AUC)": accuracy,
+    }
+    board.append(row)
+    table = pd.DataFrame(board)
+    sorted_table = table.sort_values("accuracy (ROC-AUC)", ascending=False)
+    result = sorted_table.reset_index(drop=True)
+    return result
+
+
+def business_confusion(
+    y_true: pd.Series,
+    probs: np.ndarray,
+    cutoff: float,
+) -> pd.DataFrame:
+    """Count the four bank decision outcomes at one approval cutoff."""
+    approve = probs >= cutoff
+    repaid = y_true.to_numpy() == 1
+    good_approved = int((approve & repaid).sum())
+    wrong_approvals = int((approve & ~repaid).sum())
+    wrong_rejections = int((~approve & repaid).sum())
+    bad_declined = int((~approve & ~repaid).sum())
+    rows = [
+        {"outcome": "Good loans approved (earn interest)", "loans": good_approved},
+        {"outcome": "Wrong approvals (unpaid defaults)", "loans": wrong_approvals},
+        {"outcome": "Wrong rejections (good customers lost)", "loans": wrong_rejections},
+        {"outcome": "Bad loans declined (loss avoided)", "loans": bad_declined},
+    ]
+    result = pd.DataFrame(rows)
+    return result
+
+
+def expected_profit(
+    y_true: pd.Series,
+    probs: np.ndarray,
+    amounts: pd.Series,
+    cutoff: float,
+    profit_on_good: float = DEFAULT_PROFIT_ON_GOOD,
+    loss_on_default: float = DEFAULT_LOSS_ON_DEFAULT,
+) -> float:
+    """Calculate total bank profit in dollars at one approval cutoff."""
+    approve = probs >= cutoff
+    repaid = y_true.to_numpy() == 1
+    amount_values = amounts.to_numpy()
+    good_loans = approve & repaid
+    bad_loans = approve & ~repaid
+    gains = amount_values * profit_on_good * good_loans
+    losses = amount_values * loss_on_default * bad_loans
+    total_profit = float(gains.sum() - losses.sum())
+    return total_profit
+
+
+def profit_curve(
+    y_true: pd.Series,
+    probs: np.ndarray,
+    amounts: pd.Series,
+    profit_on_good: float = DEFAULT_PROFIT_ON_GOOD,
+    loss_on_default: float = DEFAULT_LOSS_ON_DEFAULT,
+    cutoffs: np.ndarray = DEFAULT_CUTOFFS,
+) -> pd.DataFrame:
+    """Calculate expected bank profit ($m) for every candidate cutoff."""
+    rows = []
+    for cutoff in cutoffs:
+        dollars = expected_profit(
+            y_true,
+            probs,
+            amounts,
+            float(cutoff),
+            profit_on_good,
+            loss_on_default,
+        )
+        row = {
+            "cutoff": float(cutoff),
+            "profit_m": round(dollars / 1e6, 2),
+        }
+        rows.append(row)
+    result = pd.DataFrame(rows)
+    return result
+
+
+def best_cutoff_from(profits_df: pd.DataFrame) -> float:
+    """Find the cutoff with the highest expected profit and print a summary."""
+    best_index = int(profits_df["profit_m"].idxmax())
+    best_cutoff = float(profits_df.loc[best_index, "cutoff"])
+    best_profit = float(profits_df.loc[best_index, "profit_m"])
+    print(f"Best cutoff: {best_cutoff} | Expected bank profit: ${best_profit:.2f}m")
+    return best_cutoff
+
+
+def score_applicants(
+    model: Pipeline,
+    applicants: dict,
+    cutoff: float,
+) -> pd.DataFrame:
+    """Score a dictionary of named applicants and return a summary table."""
+    rows = []
+    for name, details in applicants.items():
+        result = score_applicant(model, details, cutoff)
+        prob_pct = f"{result['repayment_probability']:.1%}"
+        reasons_text = "; ".join(result["reasons"])
+        row = {
+            "applicant": name,
+            "repayment_prob": prob_pct,
+            "decision": result["decision"],
+            "top_reasons": reasons_text,
+        }
+        rows.append(row)
+    summary = pd.DataFrame(rows)
+    return summary
+
+
 def reference_model() -> Pipeline:
     """Train the reference credit model used in the opening preview."""
     applications = load_applications()
@@ -382,7 +691,6 @@ def _result_html(result: dict, cutoff: float) -> str:
 def launch_demo(model: Pipeline | None = None, cutoff: float = 0.5) -> None:
     """Show an interactive credit-approval system backed by the given model."""
     import ipywidgets as widgets
-    from IPython.display import HTML
     from IPython.display import display
 
     if model is None:
@@ -406,7 +714,7 @@ def launch_demo(model: Pipeline | None = None, cutoff: float = 0.5) -> None:
     employment = widgets.IntSlider(value=4, min=0, max=40, description="Employment years", style=style)
     default = widgets.Dropdown(options=["N", "Y"], value="N", description="Past default", style=style)
     button = widgets.Button(description="Evaluate applicant", button_style="danger")
-    output = widgets.Output()
+    result_view = widgets.HTML(value="")
 
     def on_click(_: widgets.Button) -> None:
         """Evaluate the applicant details entered in the credit-approval system."""
@@ -423,12 +731,10 @@ def launch_demo(model: Pipeline | None = None, cutoff: float = 0.5) -> None:
             "past_default": default.value,
         }
         result = score_applicant(model, applicant, cutoff)
-        output.clear_output()
-        with output:
-            display(HTML(_result_html(result, cutoff)))
+        result_view.value = _result_html(result, cutoff)
 
     button.on_click(on_click)
     panel = widgets.VBox(
-        [income, amount, age, ownership, purpose, employment, default, button, output]
+        [income, amount, age, ownership, purpose, employment, default, button, result_view]
     )
     display(panel)
