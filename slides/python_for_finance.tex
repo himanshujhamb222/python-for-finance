@@ -1,6 +1,7 @@
 \documentclass{beamer}
 \hypersetup{pdfpagemode=FullScreen}
 \usepackage[T1]{fontenc}
+\usepackage{lmodern}
 \usepackage{textcomp}
 \usepackage{graphicx}
 \usepackage{amsmath}
@@ -8,18 +9,45 @@
 \usepackage{tikz}
 \usepackage{hyperref}
 \usepackage{booktabs}
+\usepackage{listings}
+\usepackage[most]{tcolorbox}
 \usetikzlibrary{positioning, arrows.meta}
 
-\definecolor{beaver}{RGB}{160,82,45}
 \usetheme{Madrid}
 \usecolortheme{beaver}
 \setbeamercolor{item projected}{bg=darkred, fg=white}
 \setbeamercolor{section number projected}{bg=darkred, fg=white}
 \setbeamercolor{block title}{bg=darkred!85!black, fg=white}
 \setbeamercolor{block body}{bg=gray!20!white, fg=black}
-\setbeamercovered{again covered={\opaqueness<1->{35}}}
+\setbeamercolor{alerted text}{fg=darkred}
+\setbeamercovered{again covered={\opaqueness<1->{30}}}
 
-\graphicspath{{assets/}{../../Loan Approval/loan_approval/images/}}
+\graphicspath{{assets/}}
+
+\newtcblisting{pycode}[1][width=0.86\textwidth]{%
+  listing only,
+  listing options={%
+    language=Python,
+    basicstyle=\ttfamily\scriptsize,
+    keywordstyle=\bfseries\color{darkred},
+    stringstyle=\color{darkred!60!black},
+    commentstyle=\rmfamily\upshape\color{darkred!75!black},
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    upquote=true,
+    tabsize=4,
+    aboveskip=0pt,
+    belowskip=0pt%
+  },
+  colback=gray!30!white,
+  colframe=darkred,
+  boxrule=0.9pt,
+  arc=1.5pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt,
+  center,
+  #1%
+}
 
 % Highlighted formula box (outline + soft fill matching Madrid/beaver)
 \newcommand{\formulabox}[1]{%
@@ -37,15 +65,6 @@
       \begin{minipage}{0.92\linewidth}\centering #1\end{minipage}%
     }%
   \end{center}%
-}
-
-\AtBeginSection[]
-{
-  \ifnum\value{section}>1
-  \begin{frame}{Progress}
-    \tableofcontents[currentsection, sectionstyle=show/shaded]
-  \end{frame}
-  \fi
 }
 
 \title{Python for Finance}
@@ -92,24 +111,25 @@
 \end{frame}
 
 %==================================================================
-\begin{frame}{What we will cover}
-  \begin{enumerate}[<+>]
-    \setlength{\itemsep}{1.1em}
-    \item \textbf{Python Basics \& Financial Analysis}\\
-      {\small\color{black!70}Variables, functions, data structures, loops, pandas, and financial ratios}
-    \item \textbf{DCF Valuation Engine}\\
-      {\small\color{black!70}Free cash flow, discounting, terminal value, and scenario comparisons}
-    \item \textbf{Credit Risk Modelling}\\
-      {\small\color{black!70}Loan approval, logistic regression, log loss, gradient descent, and live lab}
-    \item \textbf{AI Finance Workflows}\\
-      {\small\color{black!70}Live Streamlit lab: Gemini API, bank categorization, receipt vision, and earnings signals}
-  \end{enumerate}
+\begin{frame}{Quick Show of Hands}
+  \begin{center}
+  \onslide<1>{%
+    {\large How many of you want to become a \textbf{Data Scientist}?}\\[0.35em]
+    {\normalsize\textcolor{black!70}{The ``hottest job'' of the 21st century}}%
+  }
+
+  \vspace{0.9cm}
+  \onslide<2>{%
+    \fcolorbox{darkred!85!black}{gray!20!white}{%
+      \setlength{\fboxsep}{8pt}%
+      {\normalsize\bfseries\textcolor{darkred}{You are in the right room.}}%
+    }%
+  }
+  \end{center}
 \end{frame}
 
 %==================================================================
-\section{Python Basics \& Financial Analysis}
-
-\begin{frame}{What data teams use}
+\begin{frame}{What Data Professionals Use}
   \begin{center}
   \begin{tikzpicture}[x=0.078cm, y=1cm]
     \fill[darkred] (0,2) rectangle (84,2.55);
@@ -123,129 +143,90 @@
     \node[anchor=west] at (22.2,0.27) {21\%};
   \end{tikzpicture}
 
-  \vspace{0.55cm}
+  \vspace{0.4cm}
+  {\small Share of data practitioners who use each language regularly.}\\[0.25cm]
   {\scriptsize\color{black!70}Source: \href{https://www.kaggle.com/competitions/kaggle-survey-2022}{\textcolor{darkred}{\underline{Kaggle State of Data Science \& ML Survey (2022)}}} (23,997 respondents)}
   \end{center}
 \end{frame}
 
 %==================================================================
-\begin{frame}{Five years of TCS}
+\begin{frame}{Python across global finance}
   \begin{center}
-  {\small Rs crore \quad | \quad Profit margin = Net profit / Revenue}
-  \vspace{0.35cm}
-
-  \renewcommand{\arraystretch}{1.2}
-  \begin{tabular}{lrrr}
-    \toprule
-    Year & Revenue & Net profit & Profit margin \\
-    \midrule
-    FY2021 & Rs 1,64,177 & Rs 32,562 & 0.198 \\
-    FY2022 & Rs 1,91,754 & Rs 38,449 & 0.201 \\
-    FY2023 & Rs 2,25,458 & Rs 42,303 & 0.188 \\
-    FY2024 & Rs 2,40,893 & Rs 46,099 & 0.191 \\
-    FY2025 & Rs 2,55,324 & Rs 48,797 & 0.191 \\
-    \bottomrule
-  \end{tabular}
-  \end{center}
-\end{frame}
-
-%==================================================================
-\begin{frame}{TCS statements file}
-  \begin{center}
-  {\small Rs crore}
-  \vspace{0.35cm}
-
-  \renewcommand{\arraystretch}{1.2}
+  \renewcommand{\arraystretch}{1.35}
   \small
-  \begin{tabular}{lrrrr}
+  \begin{tabular}{lll}
     \toprule
-    Year & Revenue & Net profit & Current assets & Current liabilities \\
+    \textbf{Firm} & \textbf{System} & \textbf{Scale} \\
     \midrule
-    FY2021 & Rs 1,64,177 & Rs 32,562 & Rs 99,280 & Rs 34,155 \\
-    FY2022 & Rs 1,91,754 & Rs 38,449 & Rs 1,08,310 & Rs 42,351 \\
-    FY2023 & Rs 2,25,458 & Rs 42,303 & Rs 1,10,270 & Rs 43,558 \\
-    FY2024 & Rs 2,40,893 & Rs 46,099 & Rs 1,12,984 & Rs 46,104 \\
-    FY2025 & Rs 2,55,324 & Rs 48,797 & Rs 1,23,011 & Rs 53,001 \\
+    American Express &
+      \href{https://americanexpress.io/a-new-method-for-enhancing-neural-network-training/}{\textcolor{darkred}{Credit \& fraud ML}} &
+      800+ decision scientists \\
+    JPMorgan Chase &
+      \href{https://www.jpmorganchase.com/about/technology/blog/llmsuite-ab-award}{\textcolor{darkred}{LLM Suite}} &
+      GenAI for 200,000+ staff \\
+    Goldman Sachs &
+      \href{https://github.com/goldmansachs/gs-quant}{\textcolor{darkred}{GS Quant}} &
+      Pricing \& portfolio risk \\
+    Morgan Stanley &
+      \href{https://www.morganstanley.com/press-releases/ai-at-morgan-stanley-debrief-launch}{\textcolor{darkred}{AI Assistant}} &
+      100,000+ reports (98\% adoption) \\
     \bottomrule
   \end{tabular}
+
+  \vspace{0.45cm}
+  {\small \textbf{Python} powers risk, quant finance and AI across global finance.}
   \end{center}
 \end{frame}
 
 %==================================================================
-\begin{frame}{TCS profit margin}
-  \begin{center}
-  \includegraphics[width=0.82\textwidth]{tcs_net_margin.png}
-
-  \vspace{0.2cm}
-  {\small Each point is net profit per rupee of revenue in that fiscal year.}
-  \end{center}
+\begin{frame}{How we will work today}
+  \begin{itemize}[<+>]
+    \setlength{\itemsep}{1.15em}
+    \item \textbf{Hourly breaks:} 5--10 minutes every hour so it is not information overload.
+    \item \textbf{Interrupt any time:} Stop me whenever something is unclear.
+    \item \textbf{Parking lot:} Put open questions on the parking-lot board --- reviewed at each break.
+    \item \textbf{Curiosity box:} Drop anonymous questions into the box at any time.
+  \end{itemize}
 \end{frame}
 
 %==================================================================
-\section{DCF Valuation Engine}
+\section{Case Study}
 
-\begin{frame}{TCS cash flow inputs}
-  \begin{center}
-  {\small Rs crore}
-  \vspace{0.35cm}
-
-  \renewcommand{\arraystretch}{1.2}
-  \small
-  \begin{tabular}{lrrrr}
-    \toprule
-    Year & Operating profit & Tax & Depreciation & Capex \\
-    \midrule
-    FY2021 & Rs 41,263 & Rs 11,198 & Rs 4,065 & Rs 2,719 \\
-    FY2022 & Rs 48,453 & Rs 13,238 & Rs 4,604 & Rs 2,483 \\
-    FY2023 & Rs 54,237 & Rs 14,604 & Rs 5,022 & Rs 2,532 \\
-    FY2024 & Rs 59,311 & Rs 15,898 & Rs 4,985 & Rs 2,202 \\
-    FY2025 & Rs 62,165 & Rs 16,534 & Rs 5,242 & Rs 2,917 \\
-    \bottomrule
-  \end{tabular}
-  \end{center}
-\end{frame}
-
-%==================================================================
-\begin{frame}{TCS DCF scenarios}
-  \begin{center}
-  \includegraphics[width=0.82\textwidth]{tcs_dcf_scenarios.png}
-
-  \vspace{0.2cm}
-  {\small Each bar is TCS's discounted enterprise value in Rs crore.}
-  \end{center}
-\end{frame}
-
-%==================================================================
-\section{Credit Risk Modelling}
-
-\begin{frame}{Case Study: ML Engine for Loan Approval}
+\begin{frame}{Case Study}
   \centering
-  \includegraphics[width=0.70\textwidth, keepaspectratio]{loan_application.png}
+  \includegraphics[width=0.62\textwidth, keepaspectratio]{loan_application.png}
 
-  \vspace{0.35cm}
-  {\textbf{Goal:}} Predict if a loan should be \textbf{approved} or \textbf{rejected}.
+  \pause
+  \vspace{0.3cm}
+  {\textbf{Question:}} When someone applies, should the loan be \textbf{approved or not}?\\[0.25em]
+  {\small\color{black!70}A wrong approval loses money. A wrong rejection loses a good customer.}
 \end{frame}
 
 %==================================================================
-\begin{frame}{Typical Loan Application Data}
+\begin{frame}[t]{Typical Loan Application Data}
+  \vspace*{0pt plus 1filll}
   \begin{center}
-  % {\small Lending Club-style dataset ($\sim$32,000 borrowers) \quad | \quad Amounts in \$}
-  \vspace{0.35cm}
-
-  \renewcommand{\arraystretch}{1.2}
+  \renewcommand{\arraystretch}{1.25}
   \small
   \begin{tabular}{lcc}
     \toprule
     \textbf{Feature} & \textbf{Example} & \textbf{Type} \\
     \midrule
-    Yearly Income & \$55{,}000 & Numerical \\
-    Loan Amount & \$10{,}000 & Numerical \\
-    Loan as \% of Income & 0.18 & Numerical \\
-    Past Default on File & Yes / No & Categorical \\
+    Yearly income & \$55{,}000 & Numerical \\
+    Loan amount & \$10{,}000 & Numerical \\
+    Loan as \% of income & 0.18 & Numerical \\
+    Past default on file & Yes / No & Categorical \\
+    \midrule
+    \textbf{Repaid} (target) & 1 / 0 & Outcome \\
     \bottomrule
   \end{tabular}
   \end{center}
+  \vspace{0pt plus 1filll}
+  \noindent{\tiny\color{black!70}* Data source: US consumer loan dataset}
 \end{frame}
+
+%==================================================================
+\section{From Rules to a Model}
 
 %==================================================================
 \begin{frame}{From Rules to Machine Learning}
@@ -273,27 +254,9 @@
       \item \textcolor{red!70!black}{\textbf{Bad Customer:}}\\
       Defaulted on the loan.
       \vspace{0.25cm}
-      \item These outcomes come from past loan history --- the data the model learns from.
+      \item These outcomes come from past loan history.
     \end{itemize}
   \end{columns}
-\end{frame}
-
-%==================================================================
-\begin{frame}{Introducing Logistic Regression}
-  \small
-  \begin{itemize}
-    \item We have data on past customers --- some \textcolor{green!50!black}{good customers}, some \textcolor{red!70!black}{bad customers}.
-    \pause
-    \item Our goal is to build a model that can learn patterns from this data.
-    \pause
-    \item We want the model to find a \textbf{boundary (a line)} that separates good from bad customers.
-    \pause
-    \item \textbf{Logistic Regression} is a simple yet powerful algorithm that learns such a boundary.
-  \end{itemize}
-
-  \vspace{0.3cm}
-  \centering
-  {\scriptsize\color{black!70}Next: How Logistic Regression learns this boundary.}
 \end{frame}
 
 %==================================================================
@@ -306,16 +269,15 @@
     \column{0.52\textwidth}
     \small
     \begin{itemize}
-      \item The model tries to find a line that separates both groups.
-      \item \textbf{Question:} How do we represent this line mathematically?
-      \pause
-      \item Mathematically, that line can be written as:
+      \item<1> The model tries to find a line that separates both groups.
+      \item<1> \textbf{Question:} How do we represent this line mathematically?
+      \item<2> Mathematically, that line can be written as:
       \formulaboxpar{
         $\displaystyle x_2 = -\dfrac{w_1}{w_2}x_1 - \dfrac{b}{w_2}$\\[0.3em]
         $\Updownarrow$\\[0.3em]
         $\displaystyle w_1 x_1 + w_2 x_2 + b = 0$
       }
-      \item $w_1, w_2$ control the slope; $b$ shifts the line up or down.
+      \item<2> $w_1, w_2$ control the slope; $b$ shifts the line up or down.
     \end{itemize}
   \end{columns}
 \end{frame}
@@ -329,13 +291,11 @@
 
     \column{0.54\textwidth}
     \small
-    \begin{itemize}
+    \begin{itemize}[<+>]
       \item For a new customer (can be positive or negative):
       \formulabox{z = w_1 x_1 + w_2 x_2 + b}
-      \pause
       \item Convert $z$ to probability using the \textbf{sigmoid}:
       \formulabox{\hat{y} = \dfrac{1}{1 + e^{-(w_1 x_1 + w_2 x_2 + b)}}}
-      \pause
       \item If $\hat{y} > 0.5$ $\rightarrow$ \textcolor{green!50!black}{Good Customer}\\
             else $\rightarrow$ \textcolor{red!70!black}{Bad Customer}
     \end{itemize}
@@ -343,217 +303,144 @@
 \end{frame}
 
 %==================================================================
-\begin{frame}{Why Do We Need a Loss Function?}
-  \small
-  \begin{itemize}
-    \item Our model starts with an initial guess $w_1, w_2, b$ for the separating line.
-    \pause
-    \item It makes predictions for each customer --- some correct, some incorrect.
-    \pause
-    \item To measure how far off these predictions are, we calculate a \textbf{Loss}.
-    \pause
-    \item The goal of machine learning is to adjust $w_1, w_2, b$ to \textbf{minimize this loss}.
-  \end{itemize}
-\end{frame}
-
-%==================================================================
-\begin{frame}{Model Prediction Refresher}
-  \small
-  \begin{itemize}
-    \item For each customer:
-    \formulabox{
-      y =
-      \begin{cases}
-        1, & \text{if repaid (good customer)} \\
-        0, & \text{if defaulted (bad customer)}
-      \end{cases}
-    }
-    \pause
-    \item The model predicts the probability of being a good customer:
-    \formulabox{\hat{y} = \dfrac{1}{1 + e^{-(w_1 x_1 + w_2 x_2 + b)}}}
-    \pause
-    \item $\hat{y}$ lies between 0 and 1.
-  \end{itemize}
-
-  \vspace{0.2cm}
-  \centering
-  {\scriptsize\color{black!70}This prediction is compared to the actual outcome using a loss function.}
-\end{frame}
-
-%==================================================================
-\begin{frame}{How the Loss Function Works}
-  \small
-  \begin{itemize}
-    \item The model measures how far its predictions are from actual outcomes.
-    \pause
-    \item This is done using the \textbf{Log Loss function}:
-    \formulabox{L = -[y \log(\hat{y}) + (1 - y)\log(1 - \hat{y})]}
-    where $y$ is the actual outcome and
-    $\hat{y} = \dfrac{1}{1 + e^{-(w_1 x_1 + w_2 x_2 + b)}}$.
-    \pause
-    \item The goal is to find parameters $w_1, w_2$ and $b$ that minimize this loss.
-  \end{itemize}
-
-  \vspace{0.1cm}
-  \centering
-  {\scriptsize\color{black!70}The lower the loss, the better the model fits the data.}
-\end{frame}
-
-%==================================================================
-\begin{frame}{Understanding the Loss Curve}
+\begin{frame}{How the model learns}
   \begin{columns}[c]
-    \column{0.45\textwidth}
+    \column{0.42\textwidth}
     \centering
     \includegraphics[width=\textwidth, keepaspectratio]{Loss_Curve.png}
-    \pause
-    \column{0.55\textwidth}
+
+    \column{0.58\textwidth}
     \small
     \begin{itemize}
-      \item The Log Loss is a \textbf{convex function}.\\It has a global minimum.
-      \item The model uses \textbf{Gradient Descent}, an algorithm that follows the slope to reach this minimum.
+      \item<1> \textbf{Log loss} scores every prediction against what happened:
+      \formulabox{L = -[y \log(\hat{y}) + (1 - y)\log(1 - \hat{y})]}
+      \item<2> The curve is convex: one lowest point.
+      \item<2> \textbf{Gradient descent} steps downhill, adjusting $w_1, w_2, b$.\\
+      Learning rate $=$ step size.
     \end{itemize}
+    \onslide<3>{%
+      \begin{block}{Question}
+        What happens if the learning rate is very large?
+      \end{block}%
+    }
   \end{columns}
 \end{frame}
 
 %==================================================================
-\begin{frame}{Introduction to Gradient Descent}
-  \begin{columns}[T]
-    \column{0.48\textwidth}
-    \centering
-    \includegraphics[width=\textwidth, keepaspectratio]{Gradient_Descent.png}\\[0.15cm]
-    {\scriptsize\color{black!70}The process repeats until the model converges to the minimum loss.}
-
-    \column{0.50\textwidth}
-    \small
-    \begin{itemize}
-      \item \textbf{Learning rate} $=$ step size
-      \pause
-      \item \textbf{Iterations} $=$ number of steps
-    \end{itemize}
-
-    \vspace{0.35cm}
-    \pause
-    \begin{block}{Question}
-      If the learning rate is very large, what do you expect to happen?
-    \end{block}
-  \end{columns}
-\end{frame}
-
-%==================================================================
-\begin{frame}{Live Demo: Credit Risk Loan Approval}
+\begin{frame}{Hands-On: Credit-Risk Project}
   \centering
-  \vspace{0.5cm}
-  {\LARGE \textbf{Demo Time!}}
-
-  \vspace{0.75cm}
-  \begin{minipage}{0.82\textwidth}
-  \begin{itemize}
-    \setlength{\itemsep}{0.6em}
-    \item Explore 32,581 real loan applications in \texttt{04\_credit.ipynb}
-    \item Inspect approval rates by past default, loan burden, and income
-    \item Train logistic regression and audit ROC-AUC, confusion matrix, and weights
-  \end{itemize}
-  \end{minipage}
+  {\Huge \textbf{Hands-On Time!}}
 \end{frame}
 
 %==================================================================
-\section{AI Finance Workflows}
+\section{Productionising the Model}
 
-\begin{frame}{LLM Intelligence + Python Math}
-  \begin{columns}[T]
-    \begin{column}{0.48\textwidth}
-      \begin{block}{Gemini LLM (Semantic \& Vision)}
-        \small
-        \begin{itemize}
-          \setlength{\itemsep}{0.45em}
-          \item Classifies cryptic bank narrations
-          \item Reads bill photos \& UPI screenshots
-          \item Scores earnings tone \& hidden risks
-          \item Returns structured JSON fields
-        \end{itemize}
-      \end{block}
-    \end{column}
-    \begin{column}{0.48\textwidth}
-      \begin{block}{Python + Pandas (Exact Audit)}
-        \small
-        \begin{itemize}
-          \setlength{\itemsep}{0.45em}
-          \item Computes exact FOIR \& spend totals
-          \item Checks GST tax math \& duplicates
-          \item Enforces policy cutoffs reliably
-          \item Verifies verbatim source quotes
-        \end{itemize}
-      \end{block}
-    \end{column}
-  \end{columns}
-
-  \vspace{0.55cm}
-  \centering
-  {\footnotesize\color{black!75}One universal SDK: point \texttt{OpenAI(api\_key=..., base\_url=...)} at Google Gemini.}
-\end{frame}
-
-%==================================================================
-\begin{frame}{Live Demo: AI Finance Workflows}
-  \centering
-  \vspace{0.25cm}
-  {\LARGE \textbf{Demo Time!}}\\[0.2cm]
-  {\small\color{black!70}\texttt{streamlit run dashboard/app.py}}
-
-  \vspace{0.55cm}
-  \begin{minipage}{0.88\textwidth}
-  \begin{enumerate}
-    \setlength{\itemsep}{0.6em}
-    \item \textbf{Five-Line AI Call} --- Standard \texttt{openai} client pointed at Gemini
-    \item \textbf{Bank Statement Categorizer} --- Narrations to FOIR \& spend chart
-    \item \textbf{Receipt Photo Auditor} --- Gemini Vision + GST \& duplicate checks
-    \item \textbf{Earnings Signal Extractor} --- Tone, guidance shifts \& verified quotes
-  \end{enumerate}
-  \end{minipage}
-\end{frame}
-
-%==================================================================
-\begin{frame}{End-to-end decision engine}
+\begin{frame}{From Model to Application}
   \begin{center}
   \begin{tikzpicture}[
-      node distance=0.45cm and 0.35cm,
+      node distance=0.45cm,
       stepbox/.style={
         rectangle, rounded corners=3pt, draw=darkred, line width=0.9pt,
-        fill=gray!20!white, minimum width=3.2cm, minimum height=1.1cm,
+        fill=gray!20!white, minimum width=2.45cm, minimum height=1.35cm,
         align=center, font=\footnotesize\bfseries
       },
-      auditbox/.style={
+      govbox/.style={
         rectangle, rounded corners=3pt, draw=darkred, line width=1.2pt,
-        fill=darkred!15!white, minimum width=3.2cm, minimum height=1.1cm,
+        fill=darkred!15!white, minimum width=2.45cm, minimum height=1.35cm,
         align=center, font=\footnotesize\bfseries
       },
       arr/.style={-{Stealth[length=6pt]}, thick, darkred}
     ]
-    \node[stepbox] (s1) {1. Raw Statements\\{\scriptsize\normalfont TCS \& Loan CSVs}};
-    \node[stepbox, right=0.55cm of s1] (s2) {2. Clean \& Ratios\\{\scriptsize\normalfont Growth, margin, liquidity}};
-    \node[stepbox, right=0.55cm of s2] (s3) {3. DCF Engine\\{\scriptsize\normalfont FCF, PV, scenarios}};
-
-    \node[stepbox, below=1.0cm of s1] (s4) {4. Credit Scoring\\{\scriptsize\normalfont Loan approval, LogReg}};
-    \node[stepbox, right=0.55cm of s4] (s5) {5. LLM Intelligence\\{\scriptsize\normalfont Classify, Vision, Signals}};
-    \node[auditbox, right=0.55cm of s5] (s6) {6. Python + Pandas Audit\\{\scriptsize\normalfont Exact math \& quotes}};
-
-    \draw[arr] (s1) -- (s2);
-    \draw[arr] (s2) -- (s3);
-    \draw[arr] (s3.south) -- ++(0,-0.45) -| (s4.north);
-    \draw[arr] (s4) -- (s5);
-    \draw[arr] (s5) -- (s6);
+    \node[stepbox] (n1) {Notebook\\{\scriptsize\normalfont explore, train}};
+    \node[stepbox, right=of n1] (n2) {Function\\{\scriptsize\normalfont \texttt{score\_applicant}}};
+    \node[stepbox, right=of n2] (n3) {Production System\\{\scriptsize\normalfont decision system, app}};
+    \node[govbox, right=of n3] (n4) {Monitoring\\{\scriptsize\normalfont \& governance}};
+    \draw[arr] (n1) -- (n2);
+    \draw[arr] (n2) -- (n3);
+    \draw[arr] (n3) -- (n4);
   \end{tikzpicture}
   \end{center}
 \end{frame}
 
 %==================================================================
+\begin{frame}{Model Governance \& Validation}
+  \begin{itemize}[<+>]
+    \setlength{\itemsep}{1.0em}
+    \item \textbf{Policy rules:} decline any loan above 50\% of income, regardless of model score
+    \item \textbf{Human review:} route borderline scores to a credit officer
+    \item \textbf{Prediction explanations:} clear reasons for every declined applicant
+  \end{itemize}
+\end{frame}
+
+%==================================================================
+\section{AI Finance Workflows}
+
+%==================================================================
+\begin{frame}{Live Demo: AI Finance Workflows}
+  \centering
+  {\Huge \textbf{Demo Time!}}
+\end{frame}
+
+%==================================================================
+\begin{frame}{LLM Intelligence + Governance}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{LLM (Read \& Extract)}
+        \small
+        \begin{itemize}
+          \setlength{\itemsep}{0.6em}
+          \item Classifies bank narrations
+          \item Reads bills \& screenshots
+          \item Extracts structured JSON
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Python (Compute \& Audit)}
+        \small
+        \begin{itemize}
+          \setlength{\itemsep}{0.6em}
+          \item Computes exact FOIR \& totals
+          \item Checks GST math \& duplicates
+          \item Enforces policy rules reliably
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%==================================================================
+% \begin{frame}{Governance \& Validation: Hallucination Prevention}
+%   \begin{itemize}[<+>]
+%     \setlength{\itemsep}{1.0em}
+%     \item \textbf{Deterministic rules:} enforce policy cutoffs and duplicate checks reliably
+%     \item \textbf{Source verification:} check extracted claims against verbatim source quotes
+%     \item \textbf{Human oversight:} flag low-confidence or borderline outputs for review
+%   \end{itemize}
+% \end{frame}
+
+%==================================================================
 \begin{frame}{What you built today}
-  \begin{enumerate}[<+>]
-    \setlength{\itemsep}{0.95em}
-    \item \textbf{Financial Analysis:} Loaded 5 years of TCS statements and calculated key financial ratios
-    \item \textbf{DCF Valuation Engine:} Built a reusable model comparing base and conservative valuations
-    \item \textbf{Credit Risk Model:} Explored 32,581 loan applications, trained logistic regression, and audited weights
-    \item \textbf{AI Finance Workflows:} Combined Gemini semantic/vision AI with deterministic Pandas rules
-  \end{enumerate}
+  \begin{center}
+  \begin{tcolorbox}[
+    colback=gray!20!white, colframe=darkred, boxrule=0.9pt, arc=1.5pt,
+    left=10pt, right=10pt, top=8pt, bottom=8pt, width=0.86\textwidth
+  ]
+    \raggedright
+    {\normalsize\bfseries\textcolor{darkred}{End-to-End Loan Approval Engine}}\\[0.35em]
+    {\small Data cleaning, leakage removal, EDA, logistic regression, model parameters, profit cutoff, policy rules, credit-approval system}
+  \end{tcolorbox}
+
+  \vspace{0.45cm}
+  \begin{tcolorbox}[
+    colback=gray!20!white, colframe=darkred, boxrule=0.9pt, arc=1.5pt,
+    left=10pt, right=10pt, top=8pt, bottom=8pt, width=0.86\textwidth
+  ]
+    \raggedright
+    {\normalsize\bfseries\textcolor{darkred}{AI Finance Workflows}}\\[0.35em]
+    {\small LLM extraction, Python math \& auditing, bank statements, receipt checks, hallucination governance}
+  \end{tcolorbox}
+  \end{center}
 \end{frame}
 
 %==================================================================
@@ -579,6 +466,115 @@
     \textbf{\href{https://topmate.io/himanshu_jhamb?utm_source=public_profile&utm_campaign=himanshu_jhamb}{\textcolor{darkred}{topmate.io/himanshu\_jhamb}}}\\[0.3em]
     \href{https://www.linkedin.com/in/hjhamb/}{\textcolor{darkred}{linkedin.com/in/hjhamb}}
   \end{block}
+\end{frame}
+
+%==================================================================
+\appendix
+\AtBeginSection[]{}
+
+\begin{frame}
+  \begin{center}
+    {\Huge\bfseries\textcolor{darkred}{Appendix}}\\[0.45cm]
+    {\normalsize\textcolor{black!70}{Python Basics, Financial Ratios \& DCF Valuation}}
+  \end{center}
+\end{frame}
+
+\section{Appendix: Python Basics \& Financial Analysis}
+
+\begin{frame}[t]{Five years of TCS}
+  \vspace*{0pt plus 1filll}
+  \begin{center}
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{lrrr}
+    \toprule
+    Year & Revenue & Net profit & Profit margin \\
+    \midrule
+    FY2021 & Rs 1,64,177 & Rs 32,562 & 0.198 \\
+    FY2022 & Rs 1,91,754 & Rs 38,449 & 0.201 \\
+    FY2023 & Rs 2,25,458 & Rs 42,303 & 0.188 \\
+    FY2024 & Rs 2,40,893 & Rs 46,099 & 0.191 \\
+    FY2025 & Rs 2,55,324 & Rs 48,797 & 0.191 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.4cm}
+  \onslide<2->{%
+    \begin{minipage}{0.62\textwidth}
+      \begin{block}{Question}
+        \centering
+        What is Profit Margin?
+      \end{block}
+    \end{minipage}%
+  }
+  \end{center}
+  \vspace{0pt plus 1filll}
+  \noindent{\scriptsize\color{black!70}* All amounts in Rs crore}
+\end{frame}
+
+%==================================================================
+\begin{frame}[t]{TCS statements file}
+  \vspace*{0pt plus 1filll}
+  \begin{center}
+  \renewcommand{\arraystretch}{1.2}
+  \small
+  \begin{tabular}{lrrrr}
+    \toprule
+    Year & Revenue & Net profit & Current assets & Current liabilities \\
+    \midrule
+    FY2021 & Rs 1,64,177 & Rs 32,562 & Rs 99,280 & Rs 34,155 \\
+    FY2022 & Rs 1,91,754 & Rs 38,449 & Rs 1,08,310 & Rs 42,351 \\
+    FY2023 & Rs 2,25,458 & Rs 42,303 & Rs 1,10,270 & Rs 43,558 \\
+    FY2024 & Rs 2,40,893 & Rs 46,099 & Rs 1,12,984 & Rs 46,104 \\
+    FY2025 & Rs 2,55,324 & Rs 48,797 & Rs 1,23,011 & Rs 53,001 \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \vspace{0pt plus 1filll}
+  \noindent{\scriptsize\color{black!70}* All amounts in Rs crore}
+\end{frame}
+
+%==================================================================
+\begin{frame}{TCS profit margin}
+  \begin{center}
+  \includegraphics[width=0.82\textwidth]{tcs_net_margin.png}
+
+  \vspace{0.2cm}
+  {\small Each point is net profit per rupee of revenue in that fiscal year.}
+  \end{center}
+\end{frame}
+
+%==================================================================
+\section{Appendix: DCF Valuation Engine}
+
+\begin{frame}[t]{TCS cash flow inputs}
+  \vspace*{0pt plus 1filll}
+  \begin{center}
+  \renewcommand{\arraystretch}{1.2}
+  \small
+  \begin{tabular}{lrrrr}
+    \toprule
+    Year & Operating profit & Tax & Depreciation & Capex \\
+    \midrule
+    FY2021 & Rs 41,263 & Rs 11,198 & Rs 4,065 & Rs 2,719 \\
+    FY2022 & Rs 48,453 & Rs 13,238 & Rs 4,604 & Rs 2,483 \\
+    FY2023 & Rs 54,237 & Rs 14,604 & Rs 5,022 & Rs 2,532 \\
+    FY2024 & Rs 59,311 & Rs 15,898 & Rs 4,985 & Rs 2,202 \\
+    FY2025 & Rs 62,165 & Rs 16,534 & Rs 5,242 & Rs 2,917 \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \vspace{0pt plus 1filll}
+  \noindent{\scriptsize\color{black!70}* All amounts in Rs crore}
+\end{frame}
+
+%==================================================================
+\begin{frame}{TCS DCF scenarios}
+  \begin{center}
+  \includegraphics[width=0.82\textwidth]{tcs_dcf_scenarios.png}
+
+  \vspace{0.2cm}
+  {\small Each bar is TCS's discounted enterprise value in Rs crore.}
+  \end{center}
 \end{frame}
 
 \end{document}

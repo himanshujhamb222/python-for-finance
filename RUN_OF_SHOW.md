@@ -1,95 +1,115 @@
-# Run of show — Python for Finance
+# Run of Show — Python for Finance (Credit-Risk Project at a Lender)
 
-One self-contained GitHub repository (`himanshujhamb222/python-for-finance`) holds the hands-on notebooks (`01`–`03` + `_solutions`), the credit risk demo notebook (`04_credit.ipynb`), the AI Finance Workflows Streamlit dashboard (`dashboard/app.py`), `data/`, and `slides/`.
+180 minutes, no formal break. One self-contained GitHub repository (`himanshujhamb222/python-for-finance`) holds the Saturday notebooks (`04_credit.ipynb`, `00_python_refresher.ipynb`, plus `_solutions`), the helper module (`credit_helpers.py`), the AI Finance Workflows Streamlit dashboard (`dashboard/app.py`), `data/`, and `slides/`. Notebooks `01`–`03` remain untouched as optional refreshers and take-home practice.
 
-| Minutes | Module & Delivery Mode |
+## Schedule (180 minutes)
+
+| Minutes | Block & Delivery Mode |
 | --- | --- |
-| 0–62 | [01_python_basics.ipynb](01_python_basics.ipynb) *(Hands-on Colab)* |
-| 62–97 | [02_ratios.ipynb](02_ratios.ipynb) *(Hands-on Colab)* |
-| 97–140 | [03_dcf.ipynb](03_dcf.ipynb) *(Hands-on Colab)* |
-| 140–165 | **Live Demo:** Loan Approval slides + [04_credit.ipynb](04_credit.ipynb) on streamlined `data/loan_approval.csv` (32,581 rows) |
-| 165–180 | **Live Demo:** AI Finance Workflows Streamlit Dashboard (`streamlit run dashboard/app.py`) |
+| 0–5 | Open [04_credit.ipynb](04_credit.ipynb) in Google Colab and run the setup cell |
+| 5–15 | **Finished-system preview** (`launch_demo()`) + **The business problem** & **Typical Loan Application Data** slides |
+| 15–30 | **Python refresher:** [00_python_refresher.ipynb](00_python_refresher.ipynb) (its own setup cell) |
+| 30–40 | **Part 1:** Business problem, data & leakage ([04_credit.ipynb](04_credit.ipynb)) |
+| 40–55 | **Part 2:** Cleaning (missing values, duplicates, impossible employment, income cap) |
+| 55–78 | **Part 3:** EDA (repayment rates by past default, loan burden, income, purpose/home) |
+| 78–88 | **Slides:** Logistic-regression intuition (`From Rules to ML`, decision boundary, sigmoid, `How the model learns`, `Model development`) |
+| 88–110 | **Part 4:** Concepts (cutoff, confusion matrix), logistic regression & model parameters, 8 features, tree, optional leakage |
+| 110–128 | **Part 5:** Evaluation & business cutoff (confusion matrix in business terms, expected profit curve) |
+| 128–150 | **Part 6:** Score Asha, Ben, and Chris + launch their own credit-approval system (`launch_demo(model=my_model, cutoff=my_cutoff)`) |
+| 150–172 | **From model to application** slide + Streamlit dashboard (`streamlit run dashboard/app.py`, Tabs 1–3; Tab 4 if time allows) |
+| 172–180 | Wrap-up (`End-to-end decision engine`, `What you built today`), feedback QR, Q&A |
 
-Data: [data/tcs_annual.csv](data/tcs_annual.csv), [data/loan_approval.csv](data/loan_approval.csv), [data/sample_bank_statement.csv](data/sample_bank_statement.csv), and `dashboard/data/sample_receipts/*.png`.
+Primary data: [data/credit_applications.csv](data/credit_applications.csv) (32,581 rows, 11 columns, US consumer loans in `$`). Dashboard data: [data/sample_bank_statement.csv](data/sample_bank_statement.csv) and `dashboard/data/sample_receipts/*.png`.
 
-## Before they arrive
+## Before They Arrive
 
-1. Share the GitHub repository link (`https://github.com/himanshujhamb222/python-for-finance`).
-2. Start the AI-only Streamlit dashboard in a background terminal so switching gears for Module 05 takes one click:
+1. Confirm all changes are committed and pushed to `https://github.com/himanshujhamb222/python-for-finance` (Colab clones from GitHub).
+2. Share the repository link with the room.
+3. Start the Streamlit dashboard in a background terminal so switching at minute 150 takes one click:
    ```bash
    cp .env.example .env  # paste your GEMINI_API_KEY (or use Offline Sample Mode)
    streamlit run dashboard/app.py
    ```
-3. Keep `01_python_basics_solutions.ipynb` through `03_dcf_solutions.ipynb` open for Hours 1–2, plus `04_credit.ipynb` for the Credit Risk demo.
+4. Keep `00_python_refresher_solutions.ipynb` and `04_credit_solutions.ipynb` open on your machine alongside `slides/python_for_finance.pdf`.
 
-Tell the room: click **Open in Colab** on Notebook 01, **File → Save a copy in Drive** if you want to keep your copy, then `Shift+Enter` from the very first cell.
+Tell the room at minute 0: click **Open in Colab** on `04_credit.ipynb`, optionally choose **File → Save a copy in Drive**, and press `Shift + Enter` on Cell 0 (setup) and the preview cell.
 
-## Hour 1 (Notebook 01 — Python Basics & Step-by-Step Pandas)
+---
 
-After showing the `Five years of TCS` slide, switch to `01_python_basics_solutions.ipynb`. For each topic, read the **Task** first, walk through **Fundamentals**, pause on the **Question** (if present), then run the code cell.
+## Minutes 5–15: Preview & Business Problem
 
-| Notebook section | You run | They change | Prints |
+1. Students run `from credit_helpers import launch_demo; launch_demo()` in `04_credit.ipynb` and score the three applicants (Asha, Ben, Chris):
+   - **Asha** (`$60,000` income, `$8,000` loan, mortgage, no past default): `89.3%` → **Approve**
+   - **Ben** (`$25,000` income, `$15,000` loan = 60% of income): `4.9%` → **Decline (policy: loan above 50% of income)**
+   - **Chris** (`$30,000` income, `$10,000` loan, rent, past default `Y`): `12.3%` → **Decline**
+2. Walk through slides: `Today: a credit-risk project at a lender`, `The business problem`, and `Typical Loan Application Data`.
+
+---
+
+## Minutes 15–30: Python Refresher (`00_python_refresher.ipynb`)
+
+Students click **Open in Colab** on `00_python_refresher.ipynb` and run its setup cell first.
+
+| Section | You run | They try | Checkpoint printout |
 | --- | --- | --- | --- |
-| Five years of TCS | Review table (includes Profit margin). | | Rs 2,55,324 / `0.191` on screen |
-| Data types | Store `revenue`, `fy2025_profit_margin`, `year`. | Try-it: FY2024 revenue + YoY rupee increase | `FY2025 255324 0.191` (try-it: `14431`) |
-| Functions | `profit_margin(48_797, 2_55_324)`. | Try-it: `expense_ratio(net_profit, revenue)` | `0.191` (try-it: `0.809`) |
-| Lists | `[0]`, `[-1]`, `[-3:]`. | Try-it: 5-year rupee gain from `revenues` | `164177`, `255324`, `[225458, 240893, 255324]` (try-it: `91147`) |
-| Dictionaries | `row["revenue"]`. | Try-it: add `"profit_margin"` key to `row` | `255324` (try-it: updated `row` dict) |
-| Conditions | `screen_profit_margin(fy2025_margin)`. | Try-it: `strict_screen` adding `"Weak"` `< 10%` | `Healthy` (try-it: `Weak Watch`) |
-| Loops | Ask YoY revenue growth formula, then run loop from FY2022. | | `FY2022 0.168` / `FY2023 0.176` / `FY2024 0.068` / `FY2025 0.06` |
-| Pandas Step 1–3 | Read CSV (`statements`), access columns and FY2021/FY2025 rows. | Try-it: last 2 rows via `iloc[-2:]` | DataFrame, column Series, FY2021 & FY2025 rows |
-| Pandas Step 4 | Extract FY2025 `revenue` and `net_profit`, compute profit margin. | | `255324 48797 0.191` |
-| Exercise 1–3 | `profit_margin_percent`, `years_above`, `format_margin_summary`. | Exercise cells | `19.8`, `19.1`, `FY2022`/`FY2023`, `TCS FY2025 profit margin is 19.1%` |
+| Reading a CSV | `pd.read_csv`, `.shape`, `len()`, `list(df.columns)`, `.head()` | `applications.tail(3)` | `(32581, 11)`, `32581`, 11 cols · Try-it: last 3 rows |
+| f-strings & numbers | `500_000`, `:,`, `:.1%`, `:.2f` | `repaid` share as 1-decimal `%` | `Applications: 32,581 rows, 11 columns` · Try-it: `Repaid: 78.2%` |
+| Selecting, counting & adding columns | `.median()`, `.max()`, `.value_counts()`, `df["new"] = ...` | `loan_purpose` counts sorted ascending | `Median: $55,000, Max: $6,000,000` · Try-it: `home_improvement 3,605` to `education 6,453` |
+| Filtering & boolean logic | `>`, `==`, `&`, `.sum()` | `is_big_loan & ~has_default` | `Loans above $20,000: 2,140`, `Big + default: 497` · Try-it: `1,643` |
+| Cleaning basics | `.isna().sum()`, `.duplicated()`, `.drop_duplicates()`, `.drop(columns=...)` | `.clip(upper=500_000)` on `.copy()` | `Exact duplicates: 588`, `31,993` rows, `9` cols · Try-it: `New max income: $500,000` |
+| Binning with `pd.cut` | `loan_amount` into 3 bands | `age` into `<=25`, `26-35`, `36-50`, `51+` | `<=5k: 9,489`, `5k-15k: 18,163`, `15k+: 4,929` · Try-it: `15,354 / 13,763 / 3,181 / 283` |
+| `groupby` & `mean` | Repayment rate by `past_default` | Repayment rate by `home_ownership` sorted | `N: 0.816`, `Y: 0.622` · Try-it: `rent 0.684` to `own 0.925` |
+| Lists | `FEATURES`, `len()`, `[:2]`, `.append()`, `", ".join()` | `bigger_features = FEATURES + ["age"]` | `Count: 4`, `First two` · Try-it: 5-feature comma string |
+| Dictionaries | `applicant` + nested `sample_applicants` | Add `"age": 30` to `applicant` | `Loan amount: $10,000`, `Asha loan: $8,000` · Try-it: 4-key dict |
+| `for` loops & `.items()` | Loop list + `applicant.items()` | Loop `sample_applicants.items()` | Prints keys/values · Try-it: `Asha: $8,000`, `Ben: $15,000` |
+| Functions | `loan_summary(..., digits=3)` returning 2 values | Call `loan_summary` on `applicant` | `Burden: 18.2%, over 50% limit: False` · Try-it: `18%, False` |
+| NumPy basics | `np.arange`, `np.round`, `.to_numpy()`, `.idxmax()` | `np.arange(0.20, 0.81, 0.20)` | `First 5 cutoffs`, `Best cutoff: 0.75` · Try-it: `[0.2 0.4 0.6 0.8]` |
+| Basic charts (`matplotlib`) | `plt.bar` + `plt.plot` + `plt.axvline` | Plot `home_rates` with `plt.barh` | Bar chart + sample profit curve · Try-it: horizontal home-ownership chart |
 
-## Notebook 02 (Financial Ratios)
+Return to `04_credit.ipynb` and run the **Setup: libraries and constants** cell.
 
-Show the `TCS statements file` slide, then switch to `02_ratios_solutions.ipynb`.
+---
 
-| Notebook section | You run | They change | Prints |
+## Minutes 30–150: Credit-Risk Project (`04_credit.ipynb`)
+
+| Minutes | Part & Section | Checkpoint printout / output |
+| --- | --- | --- |
+| 30–40 | **Part 1 — Load & Target** | `Applications: 32,581 rows, 11 columns` · `Repaid: 78.2%, defaulted: 21.8%` (`25,473` repaid vs `7,108` defaulted) |
+| 30–40 | **Part 1 — Leakage question** | Default rate by `loan_grade`: `A 0.10`, `B 0.16`, `C 0.21`, `D 0.59`, `E 0.64`, `F 0.71`, `G 0.98` → drop `loan_grade` and `interest_rate` |
+| 40–55 | **Part 2 — Find problems** | Missing: `employment_years 895`, `interest_rate 3,116` · `Exact duplicate rows: 588` · `Employment longer than age minus 14: 2` · `Incomes above $500,000: 53` · `Largest income: $6,000,000` |
+| 40–55 | **Part 2 — Drop or cap + leakage drop** | `Rows before: 32,581, after: 31,991` · `Rows dropped: 590, incomes capped: 50` · Try-it: `Rows removed by dropping high incomes: 50` · `model_df` has 9 columns (8 features + `repaid`) |
+| 55–78 | **Part 3 — EDA: past default** | `N: 0.816`, `Y: 0.622` |
+| 55–78 | **Part 3 — EDA: loan burden** | `0-10%: 0.882`, `10-20%: 0.848`, `20-30%: 0.779`, `30%+: 0.297` · Try-it (`0-15/15-30/30-50/50%+`): `0.878`, `0.798`, `0.302`, `0.216` |
+| 55–78 | **Part 3 — EDA: income & purpose** | `<=35k: 0.566`, `35k-55k: 0.781`, `55k-80k: 0.836`, `80k+: 0.906` · Try-it (`loan_purpose`): `debt_consolidation 0.713` lowest, `venture 0.851` highest |
+| 78–88 | **Slides — Logistic intuition** | `From Rules to ML` → `Visualizing Past Loan Outcomes` → `Decision Boundary` → `Sigmoid` → `How the model learns` → `Model development` (`0.779` → `0.811`) |
+| 88–110 | **Part 4 — Concepts, model & parameters** | Baseline 4 features: `Test accuracy (ROC-AUC) with 4 features: 0.779` · Parameters: `loan_pct_income -1.077`, `past_default = N +0.948` · 8 features logistic: `0.811` · Try-it tree (depth 5): `0.825` · Optional leakage (10 features): `0.870` |
+| 110–128 | **Part 5 — Confusion matrix (0.50)** | `good loans approved: 4,809`, `wrong approvals (defaults): 847`, `wrong rejections (good customers lost): 189`, `bad loans declined: 554` |
+| 110–128 | **Part 5 — Profit curve** | `Cutoff 0.05 (approve almost everyone): $-2.22m` · `Best cutoff: 0.75, profit $2.67m on the test set` · Recession try-it (`0.15 / 0.80`): `My cutoff: 0.85, profit $1.96m` (`3,041` good approved, `271` defaults, `1,957` good lost, `1,130` bad declined) |
+| 128–150 | **Part 6 — Score & Credit-Approval System** | With 8-feature model (`my_cutoff = 0.85` in solutions; `0.75` if try-it left blank): **Asha** `89.3% -> Approve`, **Ben** `4.9% -> Decline (policy: loan above 50% of income)`, **Chris** `12.3% -> Decline`. Launch `launch_demo(model=my_model, cutoff=my_cutoff)` and test a custom applicant. |
+
+---
+
+## Minutes 150–172: From Model to Application & AI Finance Dashboard
+
+Show `From model to application`, `LLM Intelligence + Python Math`, and `Live Demo: AI Finance Workflows`, then switch to `streamlit run dashboard/app.py`. Point out that Tab 2 computes **FOIR** (EMI as % of monthly income), which connects directly to the debt-burden feature and 50% policy rule from the credit notebook.
+
+| Tab | Target Time | Production Pattern | LLM Intelligence vs Python Math |
 | --- | --- | --- | --- |
-| Load CSV | The load cell. | | Five-row TCS statements table |
-| Selecting & filtering | `select_columns`, `from_year(statements, "FY2023")`. | Try-it: `revenue > 2_00_000` | `['FY2023', 'FY2024', 'FY2025']` |
-| Ratio columns | `add_ratios`. | | FY2025 row `0.060 0.191 2.321` |
-| Exercise 1 & 2 | `fy_numbers(ratios, "FY2025")`, `high_growth(ratios, 0.10)`. | Exercise cells | `0.06`, `0.191`, `2.32` / `['FY2022', 'FY2023']` |
-| Charts | `plot_profit_margin(ratios)`. | | Line from `0.198` to `0.191` |
+| **1. Five-Line AI Call** | 4 min | Universal `OpenAI` SDK → Gemini | Change only `base_url` and `api_key`. |
+| **2. Bank Statement Categorizer** | 8 min | Perfios / Plaid Enrich / Finbox | LLM classifies cryptic narrations into categories, merchants & risk flags → Pandas computes exact **FOIR** & spend chart. |
+| **3. Receipt Photo Auditor** | 6 min | Ramp / Brex / Happay | Gemini Vision reads bill photos/UPI screenshots & flags policy violations → Pandas checks GST math & blocks duplicates. |
+| **4. Earnings Signal Extractor** *(if time allows)* | 4 min | AlphaSense / Hebbia / Bloomberg AI | LLM scores tone, guidance cut & hidden risks → Python verifies verbatim quotes against source. |
 
-## Notebook 03 (DCF Valuation Engine)
+## Minutes 172–180: Wrap-Up
 
-Show the `Progress` and `TCS cash flow inputs` slides, then switch to `03_dcf_solutions.ipynb`.
+Show `End-to-end decision engine`, `What you built today`, and `Thank You` (feedback QR + Topmate QR) and take Q&A.
 
-| Notebook section | You run | They change | Prints |
-| --- | --- | --- | --- |
-| Load & FCF | `add_free_cash_flow`. | | FY2025 FCF `44826.0` |
-| Exercise 1: PV | `present_value(100, 0.10, 1)`. | Exercise 1 cell | `Rs 90.91` |
-| Forecast & EV | `forecast_cash`, `enterprise_value`, `value_company`. | Exercise 2 cell | Base EV `Rs 748901.9 cr` |
-| Exercise 3: Scenarios | `case_two()` + `plot_scenarios`. | Exercise 3 cell | Conservative EV `Rs 537772.6 cr` |
+---
 
-## Module 04 (Credit Risk Modelling — Slides + `04_credit.ipynb` Demo)
+## If You Are Behind (Fallback Order)
 
-Walk through Section 3 in `slides/python_for_finance.pdf` (~10 min), then walk through [04_credit.ipynb](04_credit.ipynb) (~15 min). The dataset (`data/loan_approval.csv`) is pre-cleaned to 5 plain-English columns (`yearly_income`, `loan_amount`, `loan_pct_income`, `past_default`, `approved`) so students focus purely on credit risk modelling with zero column-renaming boilerplate.
+Cut in this exact order to protect the profit cutoff and credit-approval system:
 
-| Section in `04_credit.ipynb` | Key output / checkpoint |
-| --- | --- |
-| Setup: Load & preview | `Total rows: 32,581` and `df.head(15)` with default row numbers |
-| 1. Target distribution | `Approval rate: 78.2%` (`25,473` approved vs `7,108` rejected) + pie chart |
-| 2. Borrower distributions | Histograms for `yearly_income` (`<= 225k`) and `loan_amount` |
-| 3. Approval by `past_default` | `N: 0.816` vs `Y: 0.622` bar chart |
-| 4. Approval by `loan_pct_income` | Drops from `0.883` (`0-10%`) to `0.297` (`30%+`) |
-| 5. Approval by `yearly_income` | Rises from `0.567` (`<=35k`) to `0.906` (`80k+`) |
-| 6. Logistic regression | `Test ROC-AUC: 0.771` · `TN: 544`, `FP: 1,233`, `FN: 232`, `TP: 6,137` |
-| 7. Feature coefficients | `loan_pct_income (-1.084)` & `past_default (-0.419)` negative; `yearly_income (+0.226)` positive |
-
-## Module 05 (AI Finance Workflows — Streamlit Dashboard)
-
-Run `streamlit run dashboard/app.py`. Every UI line stays <= 7 words for clean classroom projection, and every workflow clearly separates **LLM semantic/vision intelligence** from **exact Python + Pandas math**.
-
-| Tab | Time | Production Pattern | LLM Intelligence vs Python Math |
-| --- | --- | --- | --- |
-| **1. Five-Line AI Call** | 2 min | Universal `OpenAI` SDK -> Gemini | Change only `base_url` and `api_key`. |
-| **2. Bank Statement Categorizer** | 5 min | Perfios / Plaid Enrich / Finbox | Python parses exact rows -> **LLM classifies cryptic narrations into categories, merchants & risk flags** -> Pandas computes exact FOIR & spend chart. |
-| **3. Receipt Photo Auditor** | 4 min | Ramp / Brex / Happay | Upload real bill photos/screenshots -> **Gemini Vision reads images & flags alcohol/no-GSTIN violations** -> Pandas checks tax math & blocks duplicates. |
-| **4. Earnings Signal Extractor** | 4 min | AlphaSense / Hebbia / Bloomberg AI | Upload quarterly PDF/screenshot -> **LLM scores tone, guidance cut & hidden risks with quotes** -> Python verifies verbatim citations against source. |
-
-## If you are behind
-
-In Notebook 01 keep `profit_margin`, Pandas Steps 1–4, and Exercise 1. In Notebook 03 keep `case_two`. In Module 04 run `04_credit.ipynb` top-to-bottom focusing on Target, `past_default`/`loan_pct_income` EDA, ROC-AUC, and Feature Weights. In Module 05 run Tabs 1, 2, and 3 (or pick Tab 2 + Tab 4 based on audience interest).
+1. **Part 4:** Skip the decision-tree (`model_type="tree"`) and leakage-experiment try-its. Keep baseline (4 features) → model parameters → 8 features.
+2. **Part 5:** Skip the recession try-it (`0.80` loss rate); keep the default profit curve (`0.75` cutoff).
+3. **Dashboard (Minutes 150–172):** Cut to **Tab 2 (Bank Statement Categorizer / FOIR)** only, so the underwriting link lands cleanly before wrap-up.
