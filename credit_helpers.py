@@ -32,7 +32,7 @@ DEFAULT_PROFIT_ON_GOOD = 0.15
 DEFAULT_LOSS_ON_DEFAULT = 0.60
 
 SAMPLE_APPLICANTS = {
-    "Asha": {
+    "Alex": {
         "yearly_income": 60_000,
         "loan_amount": 8_000,
         "age": 34,
